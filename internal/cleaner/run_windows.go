@@ -20,25 +20,6 @@ import (
 
 var errTimeout = errors.New("non è terminato entro il tempo limite")
 
-// environment keeps the commands from asking, downloading or setting up anything.
-var environment = []string{
-	"NoDefaultCurrentDirectoryInExePath=1", // For the programs started by .cmd files.
-	"CI=1",
-	"NO_COLOR=1",
-	"NPM_CONFIG_UPDATE_NOTIFIER=false",
-	"COREPACK_ENABLE_NETWORK=0", // It stands in for yarn and pnpm, and can download them.
-	"PIP_NO_INPUT=1",
-	"PIP_DISABLE_PIP_VERSION_CHECK=1",
-	"PYTHONUTF8=1",
-	"UV_LOCK_TIMEOUT=30", // Seconds: uv waits for the other uv processes.
-	"GOTOOLCHAIN=local",
-	"DOTNET_NOLOGO=1",
-	"DOTNET_CLI_TELEMETRY_OPTOUT=1",
-	"DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1",
-	"DOTNET_GENERATE_ASPNET_CERTIFICATE=false",
-	"DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=1",
-}
-
 // run starts a program without window and input, and returns what it writes.
 // When ctx is cancelled, or after the timeout, it stops also the programs that it
 // started: a .cmd file is only the parent of the real program.
@@ -67,7 +48,7 @@ func (c *Cleaner) run(ctx context.Context, timeout time.Duration, program string
 	}
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = c.workDir
-	cmd.Env = append(os.Environ(), environment...)
+	cmd.Env = append(append(os.Environ(), Environment...), "NoDefaultCurrentDirectoryInExePath=1") // The last is for the programs started by .cmd files.
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	gitstate.HideConsole(cmd)

@@ -122,21 +122,25 @@ func (d distribution) readTree(parent context.Context) (*tree, error) {
 		return nil, err
 	}
 	t := newTree(d.root, path.Clean(strings.TrimSuffix(home, "\n")), parseMounts(mounts))
+	return t, d.fill(parent, t)
+}
 
+// fill reads the folders of an empty tree.
+func (d distribution) fill(parent context.Context, t *tree) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	silence := time.AfterFunc(d.timeout, cancel)
 	defer silence.Stop()
-	cmd := d.command(ctx, findArgs(d.root)...)
+	cmd := d.command(ctx, findArgs(t.root)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	cmd.WaitDelay = time.Second
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return err
 	}
 	err = t.read(out, func(path string, files int, size int64) {
 		silence.Reset(d.timeout)
@@ -153,12 +157,12 @@ func (d distribution) readTree(parent context.Context) (*tree, error) {
 		waitErr = nil
 	}
 	if !silence.Stop() {
-		return nil, errTimeout
+		return errTimeout
 	}
 	if err := cmp.Or(err, waitErr); err != nil {
-		return nil, explain(err, stderr.Bytes())
+		return explain(err, stderr.Bytes())
 	}
-	return t, nil
+	return nil
 }
 
 // candidate is a folder that can become an item.

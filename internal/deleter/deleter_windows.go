@@ -27,10 +27,6 @@ import (
 	"pc-cleaner/internal/inventory"
 )
 
-// TempPrefix starts the name that a folder gets, next to where it was, before it
-// is deleted. A folder with this name is what an interrupted deletion left.
-const TempPrefix = "pc-cleaner-delete-"
-
 // Engine empties and deletes folders. Create it with New.
 type Engine struct {
 	// Real paths. No action on them or on a folder that contains them. The

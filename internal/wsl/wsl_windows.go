@@ -161,3 +161,6 @@ func measureDisks(ctx context.Context, reader *folders.Reader, disks []inventory
 	}
 	return measured, warnings
 }
+
+// NewSystems returns what acts inside the distributions of this PC.
+func NewSystems() *Systems { return &Systems{newDistribution: newDistribution} }

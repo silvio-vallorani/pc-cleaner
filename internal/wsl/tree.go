@@ -40,17 +40,23 @@ type link struct {
 // inside the home folder, where the repositories are.
 type tree struct {
 	root, home string
-	dirs       map[string]*dir
-	links      map[uint64]link
-	mounts     map[string]bool
-	symlinks   []inventory.Link // Without the distribution.
-	software   catalog.Software
-	packages   bool // A list of installed packages was found.
+	// whole is false if root is only one folder of the distribution. Then outside
+	// lists the folders that are not in it.
+	whole    bool
+	outside  func(name string) ([]fs.DirEntry, error)
+	dirs     map[string]*dir
+	links    map[uint64]link
+	mounts   map[string]bool
+	symlinks []inventory.Link // Without the distribution.
+	software catalog.Software
+	packages bool // A list of installed packages was found.
 }
 
 // lastRead is read after everything else, to recognize an interrupted answer:
 // a missing program would turn its data into a proposal.
 const lastRead = "/dev/null"
+
+var errInterrupted = errors.New("la lettura delle cartelle si è interrotta")
 
 // findArgs reads everything below root without leaving its file system. The
 // paths are arguments and results, never part of a shell command.
@@ -63,7 +69,7 @@ func findArgs(root string) []string {
 }
 
 func newTree(root, home string, mounts map[string]bool) *tree {
-	return &tree{root: root, home: home, dirs: map[string]*dir{}, links: map[uint64]link{}, mounts: mounts}
+	return &tree{root: root, home: home, whole: true, dirs: map[string]*dir{}, links: map[uint64]link{}, mounts: mounts}
 }
 
 // read adds the output of find. It calls report with each folder and what was
@@ -78,8 +84,11 @@ func (t *tree) read(r io.Reader, report func(path string, files int, size int64)
 		if err == io.EOF && record == "" {
 			break
 		}
+		if err == io.EOF { // The last record is not complete.
+			return errInterrupted
+		}
 		if err != nil {
-			return err // Also when the last record is not complete.
+			return err
 		}
 		var size int64
 		name, size, err = t.add(record[:len(record)-1])
@@ -88,6 +97,9 @@ func (t *tree) read(r io.Reader, report func(path string, files int, size int64)
 		}
 		if strings.HasPrefix(record, "l ") { // The target follows, as a record of its own.
 			target, err := in.ReadString(0)
+			if err == io.EOF {
+				return errInterrupted
+			}
 			if err != nil {
 				return err
 			}
@@ -108,7 +120,7 @@ func (t *tree) read(r io.Reader, report func(path string, files int, size int64)
 		report(last, files, total)
 	}
 	if t.dirs[t.root] == nil || name != lastRead {
-		return errors.New("la lettura delle cartelle si è interrotta")
+		return errInterrupted
 	}
 	return nil
 }
@@ -134,7 +146,7 @@ func (t *tree) add(record string) (name string, size int64, err error) {
 	parent := t.dirs[path.Dir(name)]
 	if name == t.root {
 		parent = nil
-	} else if parent == nil || parent.mount || name == path.Join(t.root, "mnt") {
+	} else if parent == nil || parent.mount || t.whole && name == path.Join(t.root, "mnt") {
 		return name, 0, nil
 	}
 	base := path.Base(name)
@@ -233,10 +245,12 @@ func (t *tree) installed() (catalog.Software, string) {
 }
 
 type measurement struct {
-	size     int64
-	modified time.Time
-	state    inventory.ReadState
-	shared   bool
+	size int64
+	// exclusive is the part of size that deleting the folder would free.
+	exclusive int64
+	modified  time.Time
+	state     inventory.ReadState
+	shared    bool
 }
 
 // measure adds up a folder, without the folders in skip and their content. The
@@ -249,6 +263,7 @@ func (t *tree) measure(d *dir, skip map[*dir]bool, counted map[uint64]bool) (mea
 	var visit func(*dir)
 	visit = func(d *dir) {
 		m.size += d.size
+		m.exclusive += d.size
 		modified = max(modified, d.modified)
 		for _, inode := range d.links {
 			met[inode]++
@@ -268,6 +283,9 @@ func (t *tree) measure(d *dir, skip map[*dir]bool, counted map[uint64]bool) (mea
 		file := t.links[inode]
 		if !counted[inode] {
 			m.size += file.size
+			if names == file.names {
+				m.exclusive += file.size
+			}
 			added = append(added, inode)
 		}
 		modified = max(modified, file.modified)
@@ -286,6 +304,9 @@ func (t *tree) measure(d *dir, skip map[*dir]bool, counted map[uint64]bool) (mea
 // folder is missing when it only was not read.
 func (t *tree) ReadDir(name string) ([]fs.DirEntry, error) {
 	name = path.Clean(name)
+	if !t.whole && !within(name, t.root) {
+		return t.outside(name)
+	}
 	d := t.dirs[name]
 	if d == nil {
 		if !within(name, t.home) {

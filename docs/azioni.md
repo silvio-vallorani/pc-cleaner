@@ -56,6 +56,14 @@ Se la cache ha un comando ufficiale, il tool esegue quello. Svuota lui stesso la
 - il comando chiede qualcosa, scarica altro, tocca dati diversi dalla cache o non è affidabile con tutte le versioni. I casi sono elencati in `internal/catalog/entries.go`.
 
 Se il comando parte e non riesce, il tool lo dice e non svuota la cartella. `pnpm store prune` toglie solo ciò che nessun progetto usa, e anche altre copie di pnpm che si riscaricano da sole.
+## Dentro WSL
+
+- Valgono le stesse regole. Il tool agisce come l'utente predefinito, senza `sudo`, e solo su cartelle dentro la sua home.
+- Una cartella in uso si può rinominare, quindi il tool guarda prima i processi: se uno usa la cartella, l'eliminazione non parte e una pulizia lascia quei file. Vede solo i processi che l'utente può vedere, e non i programmi di Windows.
+- Gli altri file system montati dentro la cartella restano fuori. Una Voce che ne contiene uno non si elimina.
+- Il controllo che un programma sia assente legge tutta la distribuzione e vale per un minuto.
+- I comandi delle cache si cercano solo nelle cartelle dei programmi di Linux. Se un programma non c'è, per esempio con nvm, il tool svuota la cartella.
+
 ## Versione di sviluppo
 
 Una versione compilata senza `--release` agisce solo dentro una cartella di prova creata da lei o dal test. Rifiuta ogni altro percorso, anche se raggiunto tramite un collegamento dentro la cartella di prova.

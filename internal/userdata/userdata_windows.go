@@ -60,7 +60,7 @@ type analysis struct {
 	roots    map[string]string // From the first part of a catalog path to a folder.
 	entries  []catalog.Entry
 	software catalog.Software
-	pythons  []string // Registered installations.
+	pythons  []python // Registered installations.
 	disks    []string // Folders of the registered WSL distributions.
 	// Repositories are items of another analysis.
 	repositories []string
@@ -219,11 +219,14 @@ func (a *analysis) run(ctx context.Context) ([]inventory.Item, error) {
 	}
 	pythons := a.pythons
 	for _, pattern := range pythonPaths {
-		pythons = append(pythons, a.expand(pattern)...)
+		for _, path := range a.expand(pattern) {
+			pythons = append(pythons, python{path: path})
+		}
 	}
-	for _, path := range pythons {
+	for _, p := range pythons {
+		path := p.path
 		if _, err := os.Stat(filepath.Join(path, "python.exe")); err == nil {
-			add(path, candidate{item: inventory.Item{Area: inventory.AreaPython, Purpose: "Installazione di Python"}})
+			add(path, candidate{item: inventory.Item{Area: inventory.AreaPython, Purpose: "Installazione di Python", ProgramName: a.pythonProgram(p)}})
 		}
 	}
 	for container := range containers {
@@ -272,6 +275,27 @@ func (a *analysis) run(ctx context.Context) ([]inventory.Item, error) {
 		items = append(items, c.item)
 	}
 	return items, ctx.Err()
+}
+
+// pythonProgram returns the name of an installation in the "App installate"
+// page, empty if it is not there.
+func (a *analysis) pythonProgram(p python) string {
+	// uv and pyenv remove their own. A registered one can have the same name as
+	// another installation that is in the page.
+	if inside(p.path, []string{a.path("roaming/uv"), a.path("~/.pyenv")}) {
+		return ""
+	}
+	for _, program := range a.software.Listed {
+		if program.Folder != "" && key(program.Folder) == key(p.path) {
+			return program.Name
+		}
+	}
+	for _, program := range a.software.Listed {
+		if p.name != "" && program.Name == p.name {
+			return program.Name
+		}
+	}
+	return ""
 }
 
 // path turns a catalog path without patterns into a Windows path.

@@ -36,7 +36,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	app := &App{store: storage.Store{Dir: dataDir}, scan: scanner.New().Run}
+	app := &App{store: storage.Store{Dir: dataDir}, scan: scanner.New().Run, open: openAddress}
 	return wails.Run(&options.App{
 		Title:       "PC Cleaner",
 		Width:       1100,

@@ -99,7 +99,7 @@ func TestAnalysis(t *testing.T) {
 	}
 	a.software = catalog.Software{Names: []string{"Microsoft Visual Studio Code (User)"}}
 	// The same installation is registered and in a known place.
-	a.pythons = []string{filepath.Join(home, "OtherPython"), strings.ToUpper(filepath.Join(home, `AppData\Local\Programs\Python\Python312`)), filepath.Join(home, "Removed")}
+	a.pythons = []python{{path: filepath.Join(home, "OtherPython")}, {path: strings.ToUpper(filepath.Join(home, `AppData\Local\Programs\Python\Python312`))}, {path: filepath.Join(home, "Removed")}}
 	a.disks = []string{filepath.Join(home, `AppData\Local\Packages\Distro\LocalState`)}
 
 	got := items(t, a, home)
@@ -197,6 +197,65 @@ func TestResidue(t *testing.T) {
 	}
 }
 
+func TestProgramName(t *testing.T) {
+	a, home := newAnalysis(t)
+	for _, path := range []string{
+		`.codex\a`, `Registered\python.exe`, `Conda\python.exe`, `Unlisted\python.exe`,
+		`AppData\Local\Python\managed\python.exe`, `AppData\Roaming\uv\python\cpython\python.exe`,
+		`.pyenv\pyenv-win\versions\3.12.4\python.exe`,
+	} {
+		write(t, filepath.Join(home, path), 4*kb)
+	}
+	const name = "Python 3.12.4 (64-bit)"
+	a.pythons = []python{
+		{filepath.Join(home, "Registered"), name},
+		{filepath.Join(home, "Conda"), "Conda 1"},
+		{filepath.Join(home, "Unlisted"), "Python 3.11.1 (64-bit)"},
+		// Registered with the name of the one above, as pyenv can do.
+		{filepath.Join(home, `.pyenv\pyenv-win\versions\3.12.4`), name},
+		{filepath.Join(home, `AppData\Roaming\uv\python\cpython`), name},
+	}
+	a.software = catalog.Software{Names: []string{"Codex"}, Listed: []catalog.ListedProgram{
+		{Name: "Codex"},
+		{Name: name},
+		{Name: "Conda 1 (Python 3.12)", Folder: strings.ToUpper(filepath.Join(home, "Conda")) + `\`},
+		{Name: "Python 3.14.0", Folder: filepath.Join(home, `AppData\Local\Python\managed`)},
+	}}
+	got := items(t, a, home)
+	for path, want := range map[string]string{
+		".codex":                            "Codex",
+		"Registered":                        name,
+		"Conda":                             "Conda 1 (Python 3.12)",
+		"Unlisted":                          "",
+		"AppData/Local/Python/managed":      "Python 3.14.0",
+		"AppData/Roaming/uv/python/cpython": "",
+		".pyenv/pyenv-win/versions/3.12.4":  "",
+	} {
+		item, ok := got[path]
+		if !ok || item.ProgramName != want || item.IsProposal() {
+			t.Errorf("%s: found = %v, %+v, want the program %q", path, ok, item, want)
+		}
+	}
+
+	// Uninstalled: a new scan proposes the data left behind.
+	a.software = catalog.Software{}
+	if item := items(t, a, home)[".codex"]; item.ProgramName != "" || !item.IsSelectable() {
+		t.Errorf("after the uninstallation: %+v", item)
+	}
+}
+
+func TestPythonName(t *testing.T) {
+	for _, tt := range [][4]string{
+		{"Python 3.12 (64-bit)", "3.12", "3.12.4", "Python 3.12.4 (64-bit)"},
+		{"Python 3.12 (64-bit)", "3.12", "", ""},
+		{"Python 3.12 (64-bit)", "", "3.12.4", ""},
+	} {
+		if got := pythonName(tt[0], tt[1], tt[2]); got != tt[3] {
+			t.Errorf("pythonName(%q, %q, %q) = %q, want %q", tt[0], tt[1], tt[2], got, tt[3])
+		}
+	}
+}
+
 func TestUnreadableFolderIsShown(t *testing.T) {
 	a, home := newAnalysis(t)
 	closed := filepath.Join(home, `AppData\Roaming\Closed`)
@@ -245,6 +304,15 @@ func TestInstalledSoftware(t *testing.T) {
 	}
 	if s.Incomplete || len(s.Names) == 0 {
 		t.Errorf("incomplete = %v, %d names", s.Incomplete, len(s.Names))
+	}
+	// Every Windows has components that the page does not show.
+	if len(s.Listed) == 0 || len(s.Listed) >= len(s.Names) {
+		t.Errorf("%d listed programs, %d names", len(s.Listed), len(s.Names))
+	}
+	for _, program := range s.Listed {
+		if program.Name == "" || strings.HasPrefix(program.Name, "ms-resource:") || strings.HasPrefix(program.Name, "@") {
+			t.Errorf("name that Windows does not show: %q", program.Name)
+		}
 	}
 	if len(s.Commands) != 1 || s.Commands[0] != "tool" || len(s.Extensions) != 1 {
 		t.Errorf("commands = %q, extensions = %q", s.Commands, s.Extensions)

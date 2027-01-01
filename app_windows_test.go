@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,5 +139,21 @@ func TestFailures(t *testing.T) {
 	os.WriteFile(filepath.Join(data, "scan-20270101T000000.000000000Z.json"), []byte("{"), 0o644)
 	if scan, err := app.LastScan(); scan != nil || err == nil {
 		t.Errorf("damaged scan: %v, %v", scan, err)
+	}
+}
+
+func TestOpenInstalledApps(t *testing.T) {
+	var opened []string
+	var failure error
+	app := &App{open: func(address string) error {
+		opened = append(opened, address)
+		return failure
+	}}
+	if err := app.OpenInstalledApps(); err != nil || !slices.Equal(opened, []string{"ms-settings:appsfeatures"}) {
+		t.Errorf("opened %q, %v", opened, err)
+	}
+	failure = errors.New("guasto")
+	if err := app.OpenInstalledApps(); !errors.Is(err, failure) || !strings.Contains(err.Error(), "Impostazioni, App, App installate") {
+		t.Errorf("error = %v", err)
 	}
 }

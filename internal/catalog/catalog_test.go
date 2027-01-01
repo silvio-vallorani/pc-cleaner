@@ -40,6 +40,47 @@ func TestState(t *testing.T) {
 	}
 }
 
+func TestProgramName(t *testing.T) {
+	editor := Program{Name: "Editor", Commands: []string{"editor"}, Names: []string{"Editor", "Suite"}}
+	listed := func(names ...string) Software {
+		s := Software{Names: names}
+		for _, name := range names {
+			s.Listed = append(s.Listed, ListedProgram{Name: name})
+		}
+		return s
+	}
+	for _, tt := range []struct {
+		name     string
+		software Software
+		program  Program
+		want     string
+		proposal bool
+	}{
+		{"registered", listed("Other", "Acme Editor 1.2 (User)"), editor, "Acme Editor 1.2 (User)", false},
+		{"registered twice", listed("Editor 1", "Editor 1"), editor, "Editor 1", false},
+		{"its own name wins", listed("Editor Updater", "editor", "Suite"), editor, "editor", false},
+		{"inside another program", listed("Suite 3"), editor, "Suite 3", false},
+		{"more than one could be it", listed("Editor 1", "Editor Plugin"), editor, "", false},
+		{"only part of a word", listed("EditorDesk"), editor, "", false},
+		{"registered but hidden by Windows", Software{Names: []string{"Editor"}}, editor, "", false},
+		{"only a command", Software{Commands: []string{"editor"}}, editor, "", false},
+		{"absent", Software{}, editor, "", true},
+		{"not all was read", Software{Incomplete: true}, editor, "", false},
+		{"no way to recognize it", listed("Pi Imager"), Program{Name: "Pi"}, "", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			item := Entry{Purpose: "dati", Program: tt.program}.Item(tt.software)
+			if item.ProgramName != tt.want || item.IsProposal() != tt.proposal {
+				t.Errorf("program %q, proposal %v, want %q, %v", item.ProgramName, item.IsProposal(), tt.want, tt.proposal)
+			}
+		})
+	}
+	cache := Entry{Purpose: "cache", Kind: Cache, Program: editor}
+	if item := cache.Item(listed("Editor")); item.ProgramName != "" {
+		t.Errorf("a cache has the program %q", item.ProgramName)
+	}
+}
+
 func TestEntries(t *testing.T) {
 	seen := map[string]bool{}
 	for _, entry := range Entries() {

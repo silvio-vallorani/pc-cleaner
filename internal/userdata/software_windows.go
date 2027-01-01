@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"pc-cleaner/internal/catalog"
@@ -35,17 +37,33 @@ func installedSoftware(reader *folders.Reader, roots map[string]string) (catalog
 	for _, v := range views {
 		errs = append(errs, v.eachSubkey(`Software\Microsoft\Windows\CurrentVersion\Uninstall`, func(path string) error {
 			name, err := v.value(path, "DisplayName")
-			if name != "" {
-				s.Names = append(s.Names, name)
+			if name == "" {
+				return err
 			}
-			return err
+			s.Names = append(s.Names, name)
+			folder, listed, listedErr := v.listed(path)
+			if listed {
+				s.Listed = append(s.Listed, catalog.ListedProgram{Name: name, Folder: folder})
+			}
+			return errors.Join(err, listedErr)
 		}))
 	}
 	// Apps from the Microsoft Store.
 	const packages = `Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages`
 	errs = append(errs, views[0].eachSubkey(packages, func(path string) error {
-		s.Names = append(s.Names, path[strings.LastIndex(path, `\`)+1:])
-		return nil
+		fullName := path[strings.LastIndex(path, `\`)+1:]
+		s.Names = append(s.Names, fullName)
+		// A package without subkeys has no app of its own: it is a component.
+		hasApp := false
+		err := views[0].eachSubkey(path, func(string) error { hasApp = true; return nil })
+		if !hasApp {
+			return err
+		}
+		name, nameErr := views[0].value(path, "DisplayName")
+		if name = packageName(fullName, name); name != "" {
+			s.Listed = append(s.Listed, catalog.ListedProgram{Name: name})
+		}
+		return errors.Join(err, nameErr)
 	}))
 
 	home := roots["~"]
@@ -106,6 +124,64 @@ func commandDirs(roots map[string]string) []string {
 	)
 }
 
+// listed reports whether the "App installate" page shows a registered program,
+// and returns the folder that the program declares.
+func (v view) listed(path string) (folder string, listed bool, err error) {
+	var errs []error
+	number := func(name string) uint64 {
+		n, err := v.number(path, name)
+		errs = append(errs, err)
+		return n
+	}
+	text := func(name string) string {
+		s, err := v.value(path, name)
+		errs = append(errs, err)
+		return s
+	}
+	uninstall := text("UninstallString")
+	// Windows hides components and updates, and what cannot be uninstalled.
+	listed = number("SystemComponent") != 1 && text("ParentKeyName") == "" &&
+		(uninstall != "" || number("WindowsInstaller") == 1)
+
+	folder = strings.Trim(text("InstallLocation"), `"`)
+	if folder == "" && strings.HasPrefix(uninstall, `"`) {
+		// Conda only declares its uninstaller, which is in the folder.
+		program, _, _ := strings.Cut(uninstall[1:], `"`)
+		folder = filepath.Dir(program)
+	}
+	return folder, listed, errors.Join(errs...)
+}
+
+var loadIndirectString = windows.NewLazySystemDLL("shlwapi.dll").NewProc("SHLoadIndirectString")
+
+// packageName turns the registered name of a Microsoft Store package into the
+// one that Windows shows. It returns an empty text if that is not possible.
+func packageName(fullName, name string) string {
+	if resource, ok := strings.CutPrefix(name, "ms-resource:"); ok {
+		if !strings.HasPrefix(resource, "//") {
+			if !strings.Contains(resource, "/") {
+				resource = "Resources/" + resource
+			}
+			identity, _, _ := strings.Cut(fullName, "_")
+			resource = "//" + identity + "/" + strings.TrimPrefix(resource, "/")
+		}
+		name = "@{" + fullName + "?ms-resource:" + resource + "}"
+	}
+	if !strings.HasPrefix(name, "@") {
+		return name
+	}
+	source, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return ""
+	}
+	buffer := make([]uint16, 512)
+	result, _, _ := loadIndirectString.Call(uintptr(unsafe.Pointer(source)), uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)), 0)
+	if result != 0 {
+		return ""
+	}
+	return windows.UTF16ToString(buffer)
+}
+
 // list returns the names in a folder. It is not reader.ReadDir, because programs
 // are often reached through links. A missing folder is empty, and so is an
 // ignored area, which must not be read.
@@ -129,22 +205,40 @@ func list(reader *folders.Reader, dir string) ([]string, error) {
 	return names, err
 }
 
-// registeredPythons returns the installations registered as PEP 514 says.
-func registeredPythons() ([]string, error) {
-	var found []string
+// python is an installation registered as PEP 514 says.
+type python struct {
+	path string
+	name string // With the full version, as its installer registers it.
+}
+
+func registeredPythons() ([]python, error) {
+	var found []python
 	var errs []error
 	for _, v := range views {
 		errs = append(errs, v.eachSubkey(`Software\Python`, func(company string) error {
 			return v.eachSubkey(company, func(tag string) error {
 				path, err := v.value(tag+`\InstallPath`, "")
-				if filepath.IsAbs(path) {
-					found = append(found, filepath.Clean(path))
+				if !filepath.IsAbs(path) {
+					return err
 				}
-				return err
+				name, nameErr := v.value(tag, "DisplayName")
+				short, shortErr := v.value(tag, "SysVersion")
+				full, fullErr := v.value(tag, "Version")
+				found = append(found, python{filepath.Clean(path), pythonName(name, short, full)})
+				return errors.Join(err, nameErr, shortErr, fullErr)
 			})
 		}))
 	}
 	return found, errors.Join(errs...)
+}
+
+// pythonName returns the name given by the installer of python.org. The
+// registration has "Python 3.12 (64-bit)", the page of Windows "Python 3.12.4 (64-bit)".
+func pythonName(name, short, full string) string {
+	if short == "" || full == "" {
+		return ""
+	}
+	return strings.Replace(name, short, full, 1)
 }
 
 // distributionFolders returns the folders with the virtual disks of WSL.
@@ -192,6 +286,23 @@ func (v view) value(path, name string) (string, error) {
 	value, _, err := k.GetStringValue(name)
 	if errors.Is(err, registry.ErrNotExist) || errors.Is(err, registry.ErrUnexpectedType) {
 		return "", nil
+	}
+	return value, err
+}
+
+// number returns an integer, zero if the key or the value does not exist.
+func (v view) number(path, name string) (uint64, error) {
+	k, err := registry.OpenKey(v.root, path, registry.QUERY_VALUE|v.access)
+	if errors.Is(err, registry.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	defer k.Close()
+	value, _, err := k.GetIntegerValue(name)
+	if errors.Is(err, registry.ErrNotExist) || errors.Is(err, registry.ErrUnexpectedType) {
+		return 0, nil
 	}
 	return value, err
 }

@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/windows"
 
 	"pc-cleaner/internal/inventory"
 	"pc-cleaner/internal/scanner"
@@ -18,6 +21,7 @@ type App struct {
 	store storage.Store
 	scan  func(context.Context, func(scanner.Progress)) (inventory.Scan, error)
 	emit  func(scanner.Progress)
+	open  func(address string) error
 
 	busy sync.Mutex // Held while the saved scans change.
 
@@ -80,6 +84,30 @@ func (a *App) CancelScan() {
 	if a.cancel != nil {
 		a.cancel()
 	}
+}
+
+// installedAppsPage is the "App installate" page of Windows. It is fixed here
+// because the interface must not be able to open anything else.
+const installedAppsPage = "ms-settings:appsfeatures"
+
+// OpenInstalledApps opens the page where the person uninstalls a program.
+func (a *App) OpenInstalledApps() error {
+	if err := a.open(installedAppsPage); err != nil {
+		return fmt.Errorf("la pagina di Windows non si è aperta. Aprila a mano: Impostazioni, App, App installate. Motivo: %w", err)
+	}
+	return nil
+}
+
+func openAddress(address string) error {
+	verb, err := windows.UTF16PtrFromString("open")
+	if err != nil {
+		return err
+	}
+	target, err := windows.UTF16PtrFromString(address)
+	if err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
 }
 
 // DeleteSavedScans deletes the saved scans. The usage dates stay.

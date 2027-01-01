@@ -55,7 +55,7 @@ func TestRealDistribution(t *testing.T) {
 		}
 		return command(ctx, args...)
 	}
-	items, _, err := d.analyze(ctx)
+	items, _, _, err := d.analyze(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

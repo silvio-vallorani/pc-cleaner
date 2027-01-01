@@ -235,6 +235,17 @@ func TestInspectKinds(t *testing.T) {
 	expect(t, inspect(t, g, linked), unsent+"1")
 	expect(t, inspect(t, g, dir), "Ha worktree collegati", unsent+"1")
 
+	// When the folder of a clean worktree disappears, the repository loses
+	// nothing, but git still lists the worktree until it is pruned.
+	git(t, linked, "reset", "-q", "--hard", "HEAD~")
+	if err := os.RemoveAll(linked); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, inspect(t, g, dir), "Ha worktree collegati")
+	git(t, dir, "fsck", "--strict")
+	git(t, dir, "worktree", "prune")
+	expect(t, inspect(t, g, dir))
+
 	state = inspect(t, g, filepath.Join(root, "repo-remote"))
 	expect(t, state, unsent+"1")
 	if state.Kind != Bare {

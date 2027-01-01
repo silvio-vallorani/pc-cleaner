@@ -36,8 +36,8 @@ func newApp(t *testing.T) (*App, string) {
 			m, err := r.Measure(ctx, cache)
 			return []inventory.Item{{Path: cache, Size: m.Size}}, nil, err
 		},
-		WSL: func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []string, error) {
-			return nil, nil, nil, nil
+		WSL: func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []inventory.Link, []string, error) {
+			return nil, nil, nil, nil, nil
 		},
 	}
 	data := filepath.Join(root, "data")

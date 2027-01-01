@@ -13,6 +13,7 @@ import (
 
 	"pc-cleaner/internal/folders"
 	"pc-cleaner/internal/inventory"
+	"pc-cleaner/internal/links"
 	"pc-cleaner/internal/repositories"
 	"pc-cleaner/internal/userdata"
 	"pc-cleaner/internal/wsl"
@@ -31,7 +32,7 @@ type Scanner struct {
 	Caches       func(*folders.Reader) ([]string, error)
 	Repositories func(ctx context.Context, reader *folders.Reader, caches []string) ([]inventory.Item, []string, error)
 	UserData     func(ctx context.Context, reader *folders.Reader, repositories []string) ([]inventory.Item, []string, error)
-	WSL          func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []string, error)
+	WSL          func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []inventory.Link, []string, error)
 }
 
 // New returns the Scanner for this PC.
@@ -97,7 +98,7 @@ func (s Scanner) Run(ctx context.Context, report func(Progress)) (inventory.Scan
 	}
 
 	step(2, "WSL")
-	inWSL, disks, warnings, err := s.WSL(ctx, reader)
+	inWSL, disks, symlinks, warnings, err := s.WSL(ctx, reader)
 	failed("WSL", err)
 	scan.Warnings = append(scan.Warnings, warnings...)
 	scan.VirtualDisks = disks
@@ -107,6 +108,11 @@ func (s Scanner) Run(ctx context.Context, report func(Progress)) (inventory.Scan
 	if ctx.Err() != nil {
 		return inventory.Scan{}, ctx.Err()
 	}
+	onWindows, unreadable := reader.Links()
+	if unreadable > 0 {
+		scan.Warnings = append(scan.Warnings, fmt.Sprintf("Collegamenti di cui non si può leggere la destinazione: %d. Potrebbero portare dentro una proposta.", unreadable))
+	}
+	scan.Links = links.Block(scan.Items, slices.Concat(onWindows, symlinks))
 	return scan, nil
 }
 

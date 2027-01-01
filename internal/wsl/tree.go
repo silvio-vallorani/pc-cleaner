@@ -43,6 +43,7 @@ type tree struct {
 	dirs       map[string]*dir
 	links      map[uint64]link
 	mounts     map[string]bool
+	symlinks   []inventory.Link // Without the distribution.
 	software   catalog.Software
 	packages   bool // A list of installed packages was found.
 }
@@ -57,6 +58,7 @@ func findArgs(root string) []string {
 	const fields = ` %b %n %i %T@ %p\0`
 	return []string{"find", root, lastRead, "-xdev",
 		"(", "-type", "d", "(", "!", "-readable", "-o", "!", "-executable", ")", "-printf", "x" + fields, "-prune", ")",
+		"-o", "-type", "l", "-printf", "%y" + fields + `%l\0`,
 		"-o", "-printf", "%y" + fields}
 }
 
@@ -83,6 +85,15 @@ func (t *tree) read(r io.Reader, report func(path string, files int, size int64)
 		name, size, err = t.add(record[:len(record)-1])
 		if err != nil {
 			return err
+		}
+		if strings.HasPrefix(record, "l ") { // The target follows, as a record of its own.
+			target, err := in.ReadString(0)
+			if err != nil {
+				return err
+			}
+			if parent := t.dirs[path.Dir(name)]; parent != nil && !parent.mount {
+				t.symlinks = append(t.symlinks, inventory.Link{Path: name, Target: target[:len(target)-1]})
+			}
 		}
 		if parent := path.Dir(name); parent != last {
 			if files > 0 {

@@ -69,18 +69,21 @@ type distribution struct {
 	unknownOver int64
 }
 
-// analyze returns the items and the warnings. It returns an error only if ctx is
+// analyze returns the items, the links and the warnings. It returns an error only if ctx is
 // cancelled: a distribution that cannot be read is a warning.
-func (d distribution) analyze(ctx context.Context) ([]inventory.Item, []string, error) {
+func (d distribution) analyze(ctx context.Context) ([]inventory.Item, []inventory.Link, []string, error) {
 	tree, err := d.readTree(ctx)
 	if ctx.Err() != nil {
-		return nil, nil, ctx.Err()
+		return nil, nil, nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, []string{fmt.Sprintf("La distribuzione WSL %s non è stata analizzata: %v", d.name, err)}, nil
+		return nil, nil, []string{fmt.Sprintf("La distribuzione WSL %s non è stata analizzata: %v", d.name, err)}, nil
 	}
 	items, warnings := d.items(ctx, tree)
-	return items, warnings, ctx.Err()
+	for n := range tree.symlinks {
+		tree.symlinks[n].Distribution = d.name
+	}
+	return items, tree.symlinks, warnings, ctx.Err()
 }
 
 var errTimeout = errors.New("non risponde entro il tempo limite")

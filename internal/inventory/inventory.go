@@ -83,12 +83,15 @@ func (i Item) IsSelectable() bool { return i.IsProposal() && !i.IsBlocked() }
 
 // CurrentFormat is the Format of the scans made now. Increase it when the
 // actions need data that older saved scans do not have.
-const CurrentFormat = 1
+const CurrentFormat = 2
 
 // Scan is a Scansione: the result of one complete analysis.
 type Scan struct {
 	// Format is zero in the scans saved before the actions existed.
-	Format       int           `json:"format"`
+	Format int `json:"format"`
+	// Links holds the links that lead into a Proposta from outside it, and those
+	// they pass through: see package links.
+	Links        []Link        `json:"links"`
 	Date         time.Time     `json:"date"`
 	Items        []Item        `json:"items"`
 	Warnings     []string      `json:"warnings"`
@@ -106,6 +109,13 @@ func (s Scan) MarshalJSON() ([]byte, error) {
 		fields
 		CanAct bool `json:"canAct"`
 	}{fields(s), s.CanAct()})
+}
+
+// Link is a symbolic link or a junction.
+type Link struct {
+	Distribution string `json:"distribution"` // The one that contains Path, empty on Windows.
+	Path         string `json:"path"`
+	Target       string `json:"target"` // As it is written in the link, also relative or missing.
 }
 
 // VirtualDisk is the disk file of a WSL distribution. Its size already includes

@@ -69,8 +69,8 @@ func fake(t *testing.T, found map[string]inventory.Item) (Scanner, string) {
 			}
 			return items, nil, nil
 		},
-		WSL: func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []string, error) {
-			return nil, nil, nil, nil
+		WSL: func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []inventory.Link, []string, error) {
+			return nil, nil, nil, nil, nil
 		},
 	}, root
 }
@@ -176,8 +176,8 @@ func TestOneFailureDoesNotHideTheOthers(t *testing.T) {
 	s, root := fake(t, map[string]inventory.Item{"cache": cache, "residue": residue})
 	write(t, filepath.Join(root, "cache", "x"), 1)
 	write(t, filepath.Join(root, "residue", "x"), 1)
-	s.WSL = func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []string, error) {
-		return nil, nil, nil, errors.New("guasto WSL")
+	s.WSL = func(context.Context, *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []inventory.Link, []string, error) {
+		return nil, nil, nil, nil, errors.New("guasto WSL")
 	}
 	items, scan := run(t, s, root)
 	if len(items) != 2 || len(scan.Warnings) != 1 || !strings.Contains(scan.Warnings[0], "guasto WSL") {
@@ -248,5 +248,47 @@ func TestScanChangesNothing(t *testing.T) {
 	}
 	if after := contents(t, root); !reflect.DeepEqual(before, after) {
 		t.Errorf("the scan changed the folders: %d files, before %d", len(after), len(before))
+	}
+}
+
+func junction(t *testing.T, link, target string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
+}
+
+func TestUsedThroughLinks(t *testing.T) {
+	names := []string{"to-item", "to-subfolder", "internal", "unused"}
+	found := map[string]inventory.Item{"cache": cache}
+	for _, name := range names {
+		found[name] = residue
+	}
+	s, root := fake(t, found)
+	for name := range found {
+		write(t, filepath.Join(root, name, "sub", "x"), 1)
+	}
+	outside := filepath.Join(root, "outside")
+	junction(t, filepath.Join(outside, "a"), filepath.Join(root, "to-item"))
+	junction(t, filepath.Join(outside, "b"), filepath.Join(root, "to-subfolder", "sub"))
+	junction(t, filepath.Join(outside, "c"), filepath.Join(root, "cache", "sub"))
+	junction(t, filepath.Join(outside, "broken"), filepath.Join(root, "missing"))
+	junction(t, filepath.Join(root, "internal", "link"), filepath.Join(root, "internal", "sub"))
+
+	items, scan := run(t, s, root)
+	for name, link := range map[string]string{"to-item": "a", "to-subfolder": "b", "internal": "", "unused": "", "cache": ""} {
+		var want []string
+		if link != "" {
+			want = []string{"È usata tramite un collegamento da " + filepath.Join(outside, link)}
+		}
+		if got := items[name].BlockReasons; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: BlockReasons = %q, want %q", name, got, want)
+		}
+	}
+	if len(scan.Links) != 2 {
+		t.Errorf("Links = %+v, want the two that lead into a proposal", scan.Links)
 	}
 }

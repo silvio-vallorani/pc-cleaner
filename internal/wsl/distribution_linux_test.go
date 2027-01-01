@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"pc-cleaner/internal/inventory"
+	"pc-cleaner/internal/links"
 )
 
 const mb = 1 << 20
@@ -55,13 +56,14 @@ func fake(t *testing.T) distribution {
 // analyze returns the items by path inside the fake distribution.
 func analyze(t *testing.T, d distribution) (map[string]inventory.Item, []string) {
 	t.Helper()
-	items, warnings, err := d.analyze(context.Background())
+	items, found, warnings, err := d.analyze(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
+	links.Block(items, found)
 	byPath := map[string]inventory.Item{}
 	for _, item := range items {
-		isRepository := strings.Contains(item.Purpose, "Repository git")
+		isRepository := strings.Contains(strings.ToLower(item.Purpose), "repository git")
 		if (item.Area == inventory.AreaRepositories) != isRepository || !isRepository && item.Area != inventory.AreaWSL || item.Distribution != "Prova" {
 			t.Errorf("area or distribution: %+v", item)
 		}
@@ -295,5 +297,56 @@ func TestParseMounts(t *testing.T) {
 	}
 	if _, err := tree.ReadDir("/home/con spazi/repo/.git/modules"); err == nil || os.IsNotExist(err) {
 		t.Errorf("a folder that was not read is not a missing folder: %v", err)
+	}
+}
+
+func TestUsedThroughLinks(t *testing.T) {
+	d := fake(t)
+	home := d.root + "/home/persona"
+	link := func(target, name string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"to-item", "to-subfolder", "internal", "unused"} {
+		git(t, "init", "-q", home+"/"+name)
+		write(t, home+"/"+name+"/.git/sub/x", 1)
+	}
+	write(t, home+"/.cache/pip/sub/x", 1)
+	strange := home + "/links/con spazi\na capo"
+	link(home+"/to-item", strange)
+	link("../to-subfolder/.git/sub", home+"/links/b")
+	link(home+"/.cache/pip/sub", home+"/links/c")
+	link(home+"/missing", home+"/links/broken")
+	link("sub", home+"/internal/.git/link")
+
+	// A worktree somewhere else: without the repository it does not work.
+	git(t, "init", "-q", home+"/main")
+	git(t, "-C", home+"/main", "commit", "-q", "--allow-empty", "-m", "a")
+	git(t, "-C", home+"/main", "update-ref", "refs/remotes/origin/main", "HEAD")
+	git(t, "-C", home+"/main", "remote", "add", "origin", "/missing")
+	git(t, "-C", home+"/main", "worktree", "add", "-q", "--detach", home+"/elsewhere")
+
+	items, warnings := analyze(t, d)
+	if len(warnings) != 0 {
+		t.Errorf("warnings: %q", warnings)
+	}
+	for name, want := range map[string][]string{
+		"to-item":      {"È usata tramite un collegamento da " + strange + " (WSL Prova)"},
+		"to-subfolder": {"È usata tramite un collegamento da " + home + "/links/b (WSL Prova)"},
+		"internal":     nil,
+		"unused":       nil,
+		".cache/pip":   nil,
+		"main":         {"Ha worktree collegati, che senza il repository non funzionano: 1"},
+		"elsewhere":    nil,
+	} {
+		item, ok := items["/home/persona/"+name]
+		if !ok || !slices.Equal(item.BlockReasons, want) {
+			t.Errorf("%s: found %v, BlockReasons = %q, want %q", name, ok, item.BlockReasons, want)
+		}
 	}
 }

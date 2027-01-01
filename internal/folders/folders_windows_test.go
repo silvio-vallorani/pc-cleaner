@@ -383,3 +383,31 @@ func TestWalk(t *testing.T) {
 		t.Errorf("cancelled: error %v", err)
 	}
 }
+
+func TestLinksAreCollected(t *testing.T) {
+	root := longPath(t.TempDir())
+	target := filepath.Join(root, "target")
+	write(t, filepath.Join(target, "file"), 1)
+	dir := filepath.Join(root, "dir")
+	write(t, filepath.Join(dir, "sub", "file"), 1)
+	junction, broken := filepath.Join(dir, "sub", "junction"), filepath.Join(dir, "broken")
+	run(t, "cmd", "/c", "mklink", "/J", junction, target)
+	missing := filepath.Join(root, "missing")
+	run(t, "cmd", "/c", "mklink", "/J", broken, missing)
+
+	r := newReader(nil)
+	// Every analysis reads the folders again: a link counts once.
+	for range 2 {
+		if _, err := r.Measure(context.Background(), dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	links, unreadable := r.Links()
+	got := map[string]string{}
+	for _, link := range links {
+		got[link.Path] = link.Target
+	}
+	if want := map[string]string{junction: target, broken: missing}; len(links) != 2 || unreadable != 0 || !reflect.DeepEqual(got, want) {
+		t.Errorf("Links() = %+v, %d; want %v", links, unreadable, want)
+	}
+}

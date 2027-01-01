@@ -22,17 +22,17 @@ import (
 // timeout is how long WSL can stay silent. Starting a distribution is slow.
 const timeout = 2 * time.Minute
 
-// Analyze returns the items of every distribution, the virtual disks and the
-// warnings. It starts the distributions that are off, except those of Docker.
+// Analyze returns the items of every distribution, the virtual disks, the
+// links and the warnings. It starts the distributions that are off, except those of Docker.
 // It returns an error only if ctx is cancelled.
-func Analyze(ctx context.Context, reader *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []string, error) {
+func Analyze(ctx context.Context, reader *folders.Reader) ([]inventory.Item, []inventory.VirtualDisk, []inventory.Link, []string, error) {
 	registered, err := registeredDisks()
 	if err != nil {
-		return nil, nil, []string{fmt.Sprintf("WSL non è stato analizzato: %v", err)}, ctx.Err()
+		return nil, nil, nil, []string{fmt.Sprintf("WSL non è stato analizzato: %v", err)}, ctx.Err()
 	}
 	if len(registered) == 0 {
 		// Without distributions wsl.exe could offer to install one.
-		return nil, nil, []string{"WSL non è installato o non contiene distribuzioni."}, ctx.Err()
+		return nil, nil, nil, []string{"WSL non è installato o non contiene distribuzioni."}, ctx.Err()
 	}
 	disks, warnings := measureDisks(ctx, reader, append(registered, dockerDisks()...))
 
@@ -41,6 +41,7 @@ func Analyze(ctx context.Context, reader *folders.Reader) ([]inventory.Item, []i
 		warnings = append(warnings, fmt.Sprintf("Le distribuzioni WSL non sono state analizzate: %v", err))
 	}
 	var items []inventory.Item
+	var links []inventory.Link
 	for _, name := range out {
 		if ofDocker(name) {
 			continue
@@ -51,14 +52,15 @@ func Analyze(ctx context.Context, reader *folders.Reader) ([]inventory.Item, []i
 				reader.OnProgress(folders.Progress{Path: name + ": " + path, Files: files, Size: size})
 			}
 		}
-		found, more, err := d.analyze(ctx)
+		found, symlinks, more, err := d.analyze(ctx)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 		items = append(items, found...)
+		links = append(links, symlinks...)
 		warnings = append(warnings, more...)
 	}
-	return items, disks, warnings, ctx.Err()
+	return items, disks, links, warnings, ctx.Err()
 }
 
 func newDistribution(name string) distribution {

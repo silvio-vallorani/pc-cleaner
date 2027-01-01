@@ -24,6 +24,15 @@ Sulle Voci già mostrate dalla scansione si può pulire, eliminare o aprire la p
 - Nel dubbio il tool non agisce: un errore o un dato mancante blocca l'azione, e il motivo è mostrato.
 - Una scansione salvata prima delle azioni si apre ancora, ma per agire ne serve una nuova.
 
+## Cartelle usate da altri
+
+- Una Proposta è bloccata se un collegamento simbolico o una junction che sta fuori da essa porta dentro di essa, anche passando per altri collegamenti. Vale anche tra Windows e WSL. Un collegamento rotto blocca solo se punta dentro la Proposta.
+- Le cache note non si bloccano per un collegamento, perché si ricreano.
+- La scansione conserva i collegamenti che portano dentro una Proposta, per ricontrollarli prima di agire.
+- **Limite:** il tool vede solo i collegamenti nelle aree che analizza. Non riconosce quelli che passano per un'unità `subst`, né quelli creati da WSL nelle cartelle di Windows.
+- Un repository con worktree collegati è bloccato: senza di esso non funzionano.
+- Un worktree collegato si valuta da solo. Se è pulito e la sua cartella sparisce, il repository principale non perde rami né commit. Git però continua a elencarlo, quindi il repository principale resta bloccato finché non si esegue `git worktree prune` al suo interno. Git lo fa anche da solo, di norma dopo tre mesi.
+
 ## Versione di sviluppo
 
 Una versione compilata senza `--release` agisce solo dentro una cartella di prova creata da lei o dal test. Rifiuta ogni altro percorso, anche se raggiunto tramite un collegamento dentro la cartella di prova.

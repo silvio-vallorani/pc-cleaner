@@ -25,7 +25,7 @@ Una parte del PC che si analizza, ma in cui ogni eliminazione richiede tre confe
 _Avoid_: Area protetta
 
 **Repository non pulito**:
-Un repository git che contiene qualcosa che esiste solo su questo PC: modifiche, commit non inviati, stash o file ignorati. È sempre una **Proposta bloccata**.
+Un repository git che contiene qualcosa che esiste solo su questo PC: modifiche, commit non inviati, stash o file ignorati. È sempre una **Proposta bloccata**. Fa eccezione un repository dentro una cache che si ricrea da sola: fa parte della cache.
 _Avoid_: Repository sporco, lavoro non salvato
 
 **Proposta bloccata**:

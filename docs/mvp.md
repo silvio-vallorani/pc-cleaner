@@ -43,6 +43,7 @@ Le aree ignorate restano fuori da ogni analisi.
 - Pulire, eliminare e disinstallare. Si valutano solo dopo i 2 usi spontanei in due mesi.
 - Un pulsante "Elimina" disattivato, o codice che elimini file del PC.
 - Lo sblocco dei repository.
+- Il controllo che nessun altro usi una cartella, per esempio tramite collegamenti. Serve prima di eliminare, quindi arriva con la versione che elimina.
 - I singoli pacchetti Python, WinGet come voce a parte e i programmi installati ordinati per uso.
 - Del disco D, tutto ciò che non è un repository.
 - L'uso da parte dei colleghi.

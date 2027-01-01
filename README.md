@@ -1,5 +1,28 @@
 # PC Cleaner
 
+Mostra che cosa occupa un PC con Windows 11 e aiuta a decidere che cosa eliminare: cache e residui in AppData, dati di agenti AI, installazioni Python, repository git e distribuzioni WSL.
+
+È in sola lettura: non pulisce, non elimina e non disinstalla nulla. La decisione è sempre della persona. Ambito ed esclusioni sono in [docs/mvp.md](docs/mvp.md), i termini in [GLOSSARY.md](GLOSSARY.md).
+
+## Usarlo
+
+È un solo file, `pc-cleaner.exe`: si copia dove si vuole e si apre con un doppio clic, senza installazione e senza diritti di amministratore.
+
+- **Avviso di Windows:** l'`.exe` non è firmato, quindi al primo avvio Windows può mostrare "PC protetto da Windows". Per aprirlo scegli "Ulteriori informazioni" e poi "Esegui comunque", ma solo se l'hai compilato tu o sai da dove arriva.
+- **Scansione:** parte solo premendo "Scansiona" e può durare alcuni minuti. Avvia le distribuzioni WSL spente, tranne quelle interne di Docker.
+- **Repository git:** serve git, su Windows e in WSL. Senza, i repository si vedono ma restano bloccati. Il controllo usa solo i dati locali, senza rete.
+- **WSL:** nella distribuzione serve GNU `find`, già presente in Ubuntu e Debian.
+
+## Dove salva i dati
+
+Tutto sta in `%LOCALAPPDATA%\pc-cleaner`:
+
+- un file `scan-<data>.json` per ogni scansione, che contiene i percorsi trovati sul PC;
+- `usage-dates.txt`, con le sole date in cui è stata fatta una scansione;
+- `WebView2`, i dati tecnici della finestra.
+
+"Cancella scansioni salvate" cancella solo i file delle scansioni. Le date di utilizzo restano.
+
 ## Compilare
 
 Serve solo Go. Da WSL:
@@ -20,7 +43,7 @@ go test ./...               # su Linux
 GOOS=windows go test ./...  # su Windows, avviato da WSL
 ```
 
-Il secondo comando serve per il codice che esiste solo su Windows.
+Il secondo comando serve per il codice che esiste solo su Windows. Uno dei suoi test crea una cartella temporanea nella home di una distribuzione WSL e alla fine cancella solo quella.
 
 Il test dell'interfaccia usa Chrome o Chromium e si salta se mancano.
 

@@ -142,8 +142,11 @@ func (i *inspection) git(args ...string) (string, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 5 * time.Second
 	err := cmd.Run()
-	if message, _, _ := strings.Cut(strings.TrimSpace(stderr.String()), "\n"); message != "" {
-		err = errors.New(severity.ReplaceAllString(strings.TrimSpace(message), ""))
+	for line := range strings.Lines(stderr.String()) {
+		// wsl.exe adds its own notices, which say nothing about the repository.
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "wsl: ") {
+			return stdout.String(), errors.New(severity.ReplaceAllString(line, ""))
+		}
 	}
 	return stdout.String(), err
 }
@@ -159,17 +162,31 @@ func negative(err error) bool {
 func (i *inspection) repository(dir, sub string) {
 	in := []string{"-C", dir}
 	out, err := i.git(append(in, "rev-parse", "--is-bare-repository", "--is-inside-work-tree",
-		"--git-dir", "--git-common-dir", "--absolute-git-dir", "--show-cdup")...)
+		"--show-cdup", "--git-dir", "--git-common-dir", "--absolute-git-dir")...)
 	if err != nil {
 		i.unverified(err, sub)
 		return
 	}
-	lines := strings.Split(strings.ReplaceAll(out, "\r", ""), "\n")
+	lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(out, "\r\n", "\n"), "\n"), "\n")
+	if lines[0] == "true" && len(lines) > 1 {
+		lines = slices.Insert(lines, 2, "") // A bare repository has no --show-cdup.
+	}
 	if len(lines) < 6 {
 		i.unverified(errors.New("risposta di git non prevista"), sub)
 		return
 	}
-	bare, inside, gitDir, commonDir, absolute, top := lines[0] == "true", lines[1] == "true", lines[2], lines[3], lines[4], lines[5]
+	bare, inside, top, paths := lines[0] == "true", lines[1] == "true", lines[2], lines[3:]
+	// A path can contain line breaks. The first two are normally short, and
+	// otherwise all three are in the same folder, so they have as many.
+	each := len(paths) / 3
+	if paths[0] == ".git" && paths[1] == ".git" || paths[0] == "." && paths[1] == "." {
+		each = 1
+	} else if len(paths)%3 != 0 {
+		i.unverified(errors.New("risposta di git non prevista"), sub)
+		return
+	}
+	gitDir, commonDir := strings.Join(paths[:each], "\n"), strings.Join(paths[each:2*each], "\n")
+	absolute := strings.Join(paths[2*each:], "\n")
 	kind := Normal
 	switch {
 	case bare:

@@ -3,9 +3,11 @@ package scanner
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -208,5 +210,41 @@ func TestProgress(t *testing.T) {
 	}
 	if len(steps) != 3 || steps[0] != 0 || steps[2] != 2 {
 		t.Errorf("steps = %v", steps)
+	}
+}
+
+// contents returns the content and the date of every file below dir.
+func contents(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	found := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			found[path] = "" // Windows updates the dates of folders late.
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		found[path] = info.ModTime().String() + string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func TestScanChangesNothing(t *testing.T) {
+	s, root := fake(t, map[string]inventory.Item{"cache": cache, "residue": residue})
+	write(t, filepath.Join(root, "cache", "x"), 64*kb)
+	write(t, filepath.Join(root, "residue", "x"), 64*kb)
+	initRepository(t, filepath.Join(root, "residue", "repo"))
+	write(t, filepath.Join(root, "residue", "repo", "new"), 1)
+	before := contents(t, root)
+	run(t, s, root)
+	if after := contents(t, root); !reflect.DeepEqual(before, after) {
+		t.Errorf("the scan changed the folders: %d files, before %d", len(after), len(before))
 	}
 }

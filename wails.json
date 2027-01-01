@@ -1,0 +1,10 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "PC Cleaner",
+  "outputfilename": "pc-cleaner",
+  "wailsjsdir": "build",
+  "info": {
+    "productName": "PC Cleaner",
+    "productVersion": "0.1.0"
+  }
+}

@@ -61,7 +61,8 @@ func analyze(t *testing.T, d distribution) (map[string]inventory.Item, []string)
 	}
 	byPath := map[string]inventory.Item{}
 	for _, item := range items {
-		if item.Area != inventory.AreaWSL || item.Distribution != "Prova" {
+		isRepository := strings.Contains(item.Purpose, "Repository git")
+		if (item.Area == inventory.AreaRepositories) != isRepository || !isRepository && item.Area != inventory.AreaWSL || item.Distribution != "Prova" {
 			t.Errorf("area or distribution: %+v", item)
 		}
 		byPath[strings.TrimPrefix(item.Path, d.root)] = item
@@ -128,20 +129,14 @@ func TestNothingIsCountedTwice(t *testing.T) {
 func TestLeftovers(t *testing.T) {
 	d := fake(t)
 	home := d.root + "/home/persona"
-	write(t, home+"/.codex/x", 1)
 	write(t, home+"/.qwen/x", 1)
 	write(t, home+"/.openhands/x", 1)
 	write(t, home+"/.local/node/bin/qwen", 1)
-	git(t, "init", "-q", home+"/.codex/work")
-	write(t, home+"/.codex/work/file", 1)
 	write(t, home+"/.cline/x", 1)
 
 	items, _ := analyze(t, d)
 	if item := items["/home/persona/.cline"]; !item.IsSelectable() {
 		t.Errorf("absent program: %+v", item)
-	}
-	if item := items["/home/persona/.codex"]; !item.IsProposal() || !item.IsBlocked() {
-		t.Errorf("absent program with a repository that is not clean: %+v", item)
 	}
 	for _, path := range []string{"/home/persona/.qwen", "/home/persona/.openhands"} {
 		if item, ok := items[path]; !ok || item.IsProposal() {

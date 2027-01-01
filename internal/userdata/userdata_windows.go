@@ -56,35 +56,29 @@ var diskPaths = []string{
 }
 
 type analysis struct {
-	reader      *folders.Reader
-	roots       map[string]string // From the first part of a catalog path to a folder.
-	entries     []catalog.Entry
-	software    catalog.Software
-	pythons     []string // Registered installations.
-	disks       []string // Folders of the registered WSL distributions.
-	unknownOver int64
+	reader   *folders.Reader
+	roots    map[string]string // From the first part of a catalog path to a folder.
+	entries  []catalog.Entry
+	software catalog.Software
+	pythons  []string // Registered installations.
+	disks    []string // Folders of the registered WSL distributions.
+	// Repositories are items of another analysis.
+	repositories []string
+	unknownOver  int64
 
 	warnings []string
 }
 
-// Analyze returns the items, and warnings about what could not be read. It
+// Analyze returns the items, and warnings about what could not be read. The
+// repositories already found are left out of the folders that contain them. It
 // returns an error only if nothing can be analysed or ctx is cancelled.
-func Analyze(ctx context.Context, reader *folders.Reader) ([]inventory.Item, []string, error) {
-	a := analysis{reader: reader, roots: map[string]string{}, entries: catalog.Entries(), unknownOver: unknownOver}
-	for root, id := range map[string]*windows.KNOWNFOLDERID{
-		"~":        windows.FOLDERID_Profile,
-		"local":    windows.FOLDERID_LocalAppData,
-		"roaming":  windows.FOLDERID_RoamingAppData,
-		"locallow": windows.FOLDERID_LocalAppDataLow,
-	} {
-		folder, err := windows.KnownFolderPath(id, 0)
-		if err != nil {
-			return nil, nil, fmt.Errorf("cartella dell'utente non trovata: %w", err)
-		}
-		a.roots[root] = folder
+func Analyze(ctx context.Context, reader *folders.Reader, repositories []string) ([]inventory.Item, []string, error) {
+	roots, err := userFolders()
+	if err != nil {
+		return nil, nil, err
 	}
+	a := analysis{reader: reader, roots: roots, entries: catalog.Entries(), repositories: repositories, unknownOver: unknownOver}
 
-	var err error
 	if a.software, err = installedSoftware(reader, a.roots); err != nil {
 		a.warn("Non è stato possibile controllare tutti i programmi installati, quindi nessun residuo è proposto", err)
 	}
@@ -96,6 +90,42 @@ func Analyze(ctx context.Context, reader *folders.Reader) ([]inventory.Item, []s
 	}
 	items, err := a.run(ctx)
 	return items, a.warnings, err
+}
+
+// Caches returns the folders of the known caches.
+func Caches(reader *folders.Reader) ([]string, error) {
+	roots, err := userFolders()
+	if err != nil {
+		return nil, err
+	}
+	a := analysis{reader: reader, roots: roots}
+	var found []string
+	for _, entry := range catalog.Entries() {
+		if entry.Kind == catalog.Cache {
+			for _, pattern := range entry.Paths {
+				found = append(found, a.expand(pattern)...)
+			}
+		}
+	}
+	return found, nil
+}
+
+// userFolders returns the folder for each first part of a catalog path.
+func userFolders() (map[string]string, error) {
+	roots := map[string]string{}
+	for root, id := range map[string]*windows.KNOWNFOLDERID{
+		"~":        windows.FOLDERID_Profile,
+		"local":    windows.FOLDERID_LocalAppData,
+		"roaming":  windows.FOLDERID_RoamingAppData,
+		"locallow": windows.FOLDERID_LocalAppDataLow,
+	} {
+		folder, err := windows.KnownFolderPath(id, 0)
+		if err != nil {
+			return nil, fmt.Errorf("cartella dell'utente non trovata: %w", err)
+		}
+		roots[root] = folder
+	}
+	return roots, nil
 }
 
 func (a *analysis) warn(text string, err error) {
@@ -165,6 +195,11 @@ func (a *analysis) run(ctx context.Context) ([]inventory.Item, error) {
 		for other := range known {
 			if inside(other, []string{c.item.Path}) && other != key(c.item.Path) {
 				skip = append(skip, other)
+			}
+		}
+		for _, repository := range a.repositories {
+			if inside(repository, []string{c.item.Path}) && key(repository) != key(c.item.Path) {
+				skip = append(skip, repository)
 			}
 		}
 		m, err := a.reader.Measure(ctx, c.item.Path, skip...)

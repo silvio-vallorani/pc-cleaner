@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"path/filepath"
 
@@ -10,9 +11,12 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	wailswindows "github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/windows"
 
 	"pc-cleaner/internal/datadir"
+	"pc-cleaner/internal/scanner"
+	"pc-cleaner/internal/storage"
 )
 
 //go:embed frontend
@@ -32,11 +36,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	app := &App{store: storage.Store{Dir: dataDir}, scan: scanner.New().Run}
 	return wails.Run(&options.App{
 		Title:       "PC Cleaner",
 		Width:       1100,
 		Height:      750,
 		AssetServer: &assetserver.Options{Assets: assets},
+		Bind:        []any{app},
+		OnStartup: func(ctx context.Context) {
+			app.emit = func(p scanner.Progress) { runtime.EventsEmit(ctx, "scan:progress", p) }
+		},
 		Windows: &wailswindows.Options{
 			// Otherwise WebView2 creates its own folder in %APPDATA%.
 			WebviewUserDataPath: filepath.Join(dataDir, "WebView2"),

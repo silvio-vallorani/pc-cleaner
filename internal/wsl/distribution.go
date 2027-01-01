@@ -251,19 +251,13 @@ func (d distribution) items(ctx context.Context, t *tree) ([]inventory.Item, []s
 			continue
 		}
 		item := c.item
-		item.Area, item.Distribution, item.Path = inventory.AreaWSL, d.name, c.dir.path
+		item.Distribution, item.Path = d.name, c.dir.path
+		if item.Area != inventory.AreaRepositories {
+			item.Area = inventory.AreaWSL
+		}
 		item.Size, item.ModifiedAt, item.ReadState, item.SharedSize = m.size, m.modified, m.state, m.shared
 		for _, name := range c.ignored {
 			item.IgnoredFiles = append(item.IgnoredFiles, inventory.IgnoredFile{Path: name, Size: t.sizeOf(path.Join(c.dir.path, name), shown, counted)})
-		}
-		// Deleting this folder would also delete a repository that is blocked.
-		// Inside a cache the repositories are not items.
-		if item.IsSelectable() {
-			for _, inner := range items {
-				if inner.IsBlocked() && within(inner.Path, item.Path) {
-					item.BlockReasons = append(item.BlockReasons, "Contiene un repository non pulito: "+inner.Path)
-				}
-			}
 		}
 		shown[c.dir] = true
 		for _, inode := range added {

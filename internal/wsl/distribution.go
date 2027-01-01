@@ -23,6 +23,10 @@ import (
 const (
 	// unknownOver is the size over which an unrecognized folder is shown.
 	unknownOver = 1 << 30
+	// splitTimes and splitLevels: an unknown folder this many times over the
+	// limit says too little, so its big subfolders are shown on their own, down
+	// to this level inside the home.
+	splitTimes, splitLevels = 10, 3
 	// inspectors is how many repositories are inspected at the same time.
 	inspectors = 8
 )
@@ -218,7 +222,7 @@ func (d distribution) items(ctx context.Context, t *tree) ([]inventory.Item, []s
 			if dir := t.dirs[path.Join(t.home, container)]; dir != nil {
 				for _, child := range dir.children {
 					if !slices.Contains(containers, strings.TrimPrefix(child.path, home.path+"/")) {
-						add(child, candidate{onlyBig: true})
+						d.addUnknown(t, child, splitLevels, add)
 					}
 				}
 			}
@@ -267,6 +271,21 @@ func (d distribution) items(ctx context.Context, t *tree) ([]inventory.Item, []s
 	}
 	slices.SortFunc(items, func(a, b inventory.Item) int { return strings.Compare(a.Path, b.Path) })
 	return items, warnings
+}
+
+// addUnknown adds a folder that no catalog knows, and its subfolders if it is
+// very big.
+func (d distribution) addUnknown(t *tree, dir *dir, levels int, add func(*dir, candidate)) {
+	add(dir, candidate{onlyBig: true})
+	if levels == 1 {
+		return
+	}
+	if m, _ := t.measure(dir, nil, nil); m.size <= splitTimes*d.unknownOver {
+		return
+	}
+	for _, child := range dir.children {
+		d.addUnknown(t, child, levels-1, add)
+	}
 }
 
 // expand returns the existing folders that match a catalog path in the home.

@@ -126,6 +126,32 @@ func TestNothingIsCountedTwice(t *testing.T) {
 	}
 }
 
+func TestVeryBigUnknownFolderIsSplit(t *testing.T) {
+	d := fake(t)
+	d.unknownOver = mb
+	home := d.root + "/home/persona"
+	write(t, home+"/work/trials/one/deep/x", 7*mb)
+	write(t, home+"/work/trials/two/x", 5*mb)
+	write(t, home+"/work/trials/small/x", mb/2)
+	write(t, home+"/medium/part/x", 9*mb)
+	items, _ := analyze(t, d)
+	for path, want := range map[string]int{
+		"/home/persona/work/trials/one": 7 * mb,
+		"/home/persona/work/trials/two": 5 * mb,
+		"/home/persona/medium":          9 * mb,
+		"/home/persona":                 mb / 2, // What is left of the folders that were split.
+	} {
+		if item, ok := items[path]; !ok || !around(item.Size, want) {
+			t.Errorf("%s: %+v, want about %d", path, item, want)
+		}
+	}
+	for path := range items {
+		if strings.HasSuffix(path, "/deep") || strings.HasSuffix(path, "/part") || strings.HasSuffix(path, "/small") {
+			t.Errorf("unexpected item %s", path)
+		}
+	}
+}
+
 func TestLeftovers(t *testing.T) {
 	d := fake(t)
 	home := d.root + "/home/persona"

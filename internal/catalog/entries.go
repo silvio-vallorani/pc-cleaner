@@ -28,6 +28,8 @@ var caches = []Entry{
 	cache("Moduli scaricati da Go", "go clean -modcache", "~/go/pkg/mod"),
 	cache("Pacchetti Rust scaricati da Cargo", "", "~/.cargo/registry", "~/.cargo/git"),
 	cache("Pacchetti e risultati di compilazione di Gradle", "", "~/.gradle/caches"),
+	cache("Versioni di Gradle scaricate dai progetti", "", "~/.gradle/wrapper/dists"),
+	cache("Pacchetti scaricati da Dart e Flutter. Il comando toglie anche i programmi installati con Dart", "dart pub cache clean", "local/Pub/Cache/hosted", "~/.pub-cache/hosted"),
 	cache("Risultati di compilazione C e C++ di ccache", "ccache --clear", "local/ccache", "~/.cache/ccache"),
 	cache("Indici di codice C e C++ di Visual Studio Code", "", "local/Microsoft/vscode-cpptools", "~/.cache/vscode-cpptools"),
 	cache("File di intestazione di Node.js per compilare moduli nativi", "", "local/node-gyp/Cache", "~/.cache/node-gyp"),
@@ -147,6 +149,7 @@ var agents = []Entry{
 	// It is not known for sure how to recognize these when they are installed.
 	agent(Program{Name: "OpenHands"}, "~/.openhands"),
 	agent(Program{Name: "Junie"}, "~/.junie"),
+	agent(Program{Name: "Embedder"}, "~/.embedder", "local/Embedder"),
 	agent(Program{Name: "Goose"}, "roaming/Block/goose"),
 	agent(Program{Name: "AiderDesk"}, "~/.aider-desk"),
 	agent(Program{Name: "Mistral Vibe"}, "~/.vibe"),

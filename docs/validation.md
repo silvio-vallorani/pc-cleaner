@@ -53,7 +53,10 @@ Il tool richiama strumenti già collaudati, se mostrano in anticipo che cosa eli
 
 Se la prima ipotesi fallisce, il tool resta com'è e non si sviluppa oltre.
 
-## Da decidere per l'MVP
+## MVP
 
-- Come si sblocca un repository che ha solo file ignorati, per esempio le build? Proposta: la persona li vede e li segna come verificati.
-- La prima versione elimina, oppure mostra soltanto l'inventario?
+Ambito, esclusioni e criteri di accettazione sono in [mvp.md](mvp.md).
+
+## Da decidere dopo l'MVP
+
+- Come si sblocca un repository che ha solo file ignorati, per esempio le build?

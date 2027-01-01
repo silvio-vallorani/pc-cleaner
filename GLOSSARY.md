@@ -4,8 +4,12 @@ Aiuta una persona a capire che cosa occupa il suo PC Windows 11 e a decidere che
 
 ## Language
 
+**Voce**:
+Una riga qualsiasi dell'inventario, con il suo spazio occupato. Può avere uno scopo sconosciuto.
+_Avoid_: Elemento, risultato
+
 **Proposta**:
-Un elemento che si potrebbe eliminare, presentato con lo spazio occupato e il motivo. Resta tale finché la persona non la seleziona.
+Una **Voce** che si potrebbe eliminare, presentata con il motivo. Una Voce dallo scopo sconosciuto non è mai una Proposta. Resta tale finché la persona non la seleziona.
 _Avoid_: File inutile, spazzatura
 
 **Programma installato**:

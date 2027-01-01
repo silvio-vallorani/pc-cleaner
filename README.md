@@ -13,6 +13,16 @@ La scansione è in sola lettura. Pulire ed eliminare sono azioni separate, con l
 - **Repository git:** serve git, su Windows e in WSL. Senza, i repository si vedono ma restano bloccati. Il controllo usa solo i dati locali, senza rete.
 - **WSL:** nella distribuzione serve GNU `find`, già presente in Ubuntu e Debian.
 
+## Pulire, eliminare, disinstallare
+
+Si parte dall'ultima scansione: si selezionano le proposte e si preme un pulsante. Le proposte bloccate non si possono selezionare.
+
+- **Pulire** vale per le cache note, che i programmi ricreano. Usa il comando ufficiale della cache oppure svuota la cartella. Chiede una conferma.
+- **Eliminare** vale per le altre proposte. **È definitivo: niente cestino.** Dopo la selezione, una finestra mostra contenuto e avvisi e chiede conferma. Sul disco D bisogna anche scrivere a mano il nome di ogni cartella.
+- **Disinstalla da Windows** apre la pagina "App installate" e copia il nome del programma. Il tool non rimuove nulla.
+
+Prima di agire il tool ricontrolla ogni voce, e non tocca quelle che non sono più come nella scansione. Alla fine mostra lo spazio liberato davvero. Le regole complete e i limiti sono in [docs/azioni.md](docs/azioni.md).
+
 ## Dove salva i dati
 
 Tutto sta in `%LOCALAPPDATA%\pc-cleaner`:
@@ -43,7 +53,7 @@ go test ./...               # su Linux
 GOOS=windows go test ./...  # su Windows, avviato da WSL
 ```
 
-Il secondo comando serve per il codice che esiste solo su Windows. Uno dei suoi test crea una cartella temporanea nella home di una distribuzione WSL e alla fine cancella solo quella.
+Il secondo comando serve per il codice che esiste solo su Windows. Alcuni test creano cartelle finte, con un nome che inizia con `pc-cleaner-test-`, nella cartella temporanea e nella home di una distribuzione WSL: cancellano solo quelle.
 
 Il test dell'interfaccia usa Chrome o Chromium e si salta se mancano.
 

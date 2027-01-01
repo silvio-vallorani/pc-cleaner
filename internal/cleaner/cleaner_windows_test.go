@@ -162,6 +162,11 @@ func TestFailedCommand(t *testing.T) {
 
 	f.npm(t, f.tools, filepath.Join(f.root, "my cache"), `del "`+filepath.Join(f.item.Path, "a")+`"`, "exit /b 1")
 	f.check(t, f.Clean(ctx, f.item, nil), inventory.OutcomePartial, 64*kb, both+"; "+both)
+
+	// What was removed is never reported as not done, even if it took no space.
+	empty := write(t, filepath.Join(f.item.Path, "empty"), "")
+	f.npm(t, f.tools, filepath.Join(f.root, "my cache"), `del "`+empty+`"`, "exit /b 1")
+	f.check(t, f.Clean(ctx, f.item, nil), inventory.OutcomePartial, 0, both+"; "+both+"; "+both)
 }
 
 func TestCommandThatDoesNotEnd(t *testing.T) {

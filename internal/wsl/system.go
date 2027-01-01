@@ -122,8 +122,8 @@ func (s system) target(ctx context.Context, folder string) (target, error) {
 		return target{}, errors.New("è un collegamento, o si raggiunge tramite un collegamento")
 	}
 	for mount := range t.mounts {
-		// If the whole home is on another one, the scan has no items there.
-		if within(mount, t.home) && within(folder, mount) {
+		// Above all a Windows drive, where other rules are valid.
+		if within(mount, s.root) && within(folder, mount) {
 			return target{}, errors.New("è su un altro file system")
 		}
 	}
@@ -479,6 +479,11 @@ func (s system) Delete(ctx context.Context, folder string, skip []string) invent
 	}
 	moved, failed, err := s.deleter().Delete(ctx, t.path)
 	if moved == "" {
+		// The answer can be lost after the work is done.
+		if _, gone := s.realPath(context.WithoutCancel(ctx), t.path); errors.Is(gone, errGone) {
+			return inventory.Outcome{State: inventory.OutcomePartial,
+				Reason: fmt.Sprintf("Eliminazione interrotta: ciò che resta è in %s, in una cartella che inizia con %s. %v.", path.Dir(t.path), deleter.TempPrefix, err)}
+		}
 		return notDone(cmp.Or(err, errors.New("la cartella non si può rinominare")))
 	}
 	if err == nil && len(failed) == 0 {

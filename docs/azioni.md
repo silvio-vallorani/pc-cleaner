@@ -72,7 +72,7 @@ Se il comando parte e non riesce, il tool lo dice e non svuota la cartella. `pnp
 - Un blocco resta fino alla scansione successiva, anche se la sua causa è sparita.
 - Se il salvataggio non riesce, l'esito si vede con un avviso.
 - Scansione, azioni e "Cancella scansioni salvate" si escludono a vicenda.
-- Chiudere la finestra durante un'azione equivale ad annullare: il tool finisce la Voce in corso, mostra l'esito e poi si può chiudere.
+- Chiudere la finestra durante un'azione equivale ad annullare: un'eliminazione già iniziata arriva alla fine, una pulizia si può fermare a metà e lo dice. Il tool mostra l'esito, poi si può chiudere.
 - **Limite:** se il PC si spegne o il processo viene terminato durante un'eliminazione, ciò che resta è accanto alla cartella originale, con un nome che inizia con `pc-cleaner-delete-`.
 
 ## Versione di sviluppo

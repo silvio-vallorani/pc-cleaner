@@ -88,7 +88,8 @@ func (c *Cleaner) Clean(ctx context.Context, item inventory.Item, skip []string)
 	}
 	_, commandErr := c.run(ctx, c.commandTimeout, program, cleanup.Args)
 	after, err := c.occupied(item.Path)
-	outcome := inventory.Outcome{State: inventory.OutcomeDone, Freed: max(0, before-after)}
+	unchanged := err == nil && after == before
+	outcome := inventory.Outcome{State: inventory.OutcomeDone, Freed: max(0, before.size-after.size)}
 	if err != nil {
 		outcome.Freed = 0
 		err = fmt.Errorf("lo spazio liberato non è noto: %w", err)
@@ -99,7 +100,7 @@ func (c *Cleaner) Clean(ctx context.Context, item inventory.Item, skip []string)
 	if err = errors.Join(commandErr, err); err != nil {
 		// Even a command that failed can have removed something.
 		outcome.State, outcome.Reason = inventory.OutcomePartial, err.Error()
-		if commandErr != nil && outcome.Freed == 0 {
+		if unchanged {
 			outcome.State = inventory.OutcomeNotDone
 		}
 	}
@@ -110,14 +111,24 @@ func notDone(err error) inventory.Outcome {
 	return inventory.Outcome{State: inventory.OutcomeNotDone, Reason: "Non è stato toccato nulla: " + err.Error()}
 }
 
-// occupied returns the space that emptying the folder would free.
-func (c *Cleaner) occupied(path string) (int64, error) {
+// usage tells what a folder holds.
+type usage struct {
+	size    int64 // The space that emptying it would free.
+	entries int   // Everything inside, because a small file can take no space.
+}
+
+// occupied measures a folder, zero if it is gone.
+func (c *Cleaner) occupied(path string) (usage, error) {
+	var found usage
+	c.reader.OnProgress = func(p folders.Progress) { found.entries += p.Files + 1 }
+	defer func() { c.reader.OnProgress = nil }()
 	// Cancelling must not stop the measure that says what a command did.
 	m, err := c.reader.Measure(context.Background(), path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil // Some commands remove the folder too.
+		return usage{}, nil // Some commands remove the folder too.
 	}
-	return m.Exclusive, err
+	found.size = m.Exclusive
+	return found, err
 }
 
 // official finds the program of the official command. The result is false if the

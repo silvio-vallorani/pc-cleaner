@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -194,6 +195,21 @@ func TestFilesOfAnotherUser(t *testing.T) {
 	}
 }
 
+func TestLostAnswerOfTheRename(t *testing.T) {
+	s, home := fakeSystem(t, func(args []string) []string {
+		if slices.Contains(args, "mv") {
+			return append([]string{"sh", "-c", `"$@"; exit 1`, "sh"}, args...)
+		}
+		return args
+	})
+	write(t, home+"/folder/x", 1)
+	got := s.Delete(context.Background(), home+"/folder", nil)
+	left, _ := filepath.Glob(home + "/pc-cleaner-delete-*/x")
+	if got.State != inventory.OutcomePartial || !strings.Contains(got.Reason, "pc-cleaner-delete-") || len(left) != 1 {
+		t.Errorf("%+v, left %q", got, left)
+	}
+}
+
 func TestOtherFileSystemInside(t *testing.T) {
 	mount := ""
 	s, home := fakeSystem(t, func(args []string) []string {
@@ -202,6 +218,14 @@ func TestOtherFileSystemInside(t *testing.T) {
 		}
 		return args
 	})
+	// The whole home is elsewhere, such as on a Windows drive.
+	mount = path.Dir(home)
+	write(t, home+"/folder/x", 1)
+	for _, got := range []inventory.Outcome{s.Delete(context.Background(), home+"/folder", nil), s.Empty(context.Background(), home+"/folder", nil)} {
+		if got.State != inventory.OutcomeNotDone || !strings.Contains(got.Reason, "altro file system") || !exists(home+"/folder/x") {
+			t.Errorf("home on another file system: %+v", got)
+		}
+	}
 	mount = home + "/folder/mounted"
 	write(t, mount+"/x", 1)
 	write(t, home+"/folder/x", 1)

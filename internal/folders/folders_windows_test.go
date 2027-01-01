@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -344,5 +345,41 @@ func TestNamedOneDrive(t *testing.T) {
 	want := []string{filepath.Join(home, "OneDrive"), filepath.Join(home, "OneDrive - Contoso")}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("namedOneDrive = %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestWalk(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "a", "b", "file"), 1)
+	write(t, filepath.Join(root, "ignored", "c", "file"), 1)
+	write(t, filepath.Join(root, "left", "d", "file"), 1)
+	run(t, "cmd", "/c", "mklink", "/J", filepath.Join(root, "link"), filepath.Join(root, "a"))
+	r := newReader([]string{filepath.Join(root, "ignored")})
+
+	var mu sync.Mutex
+	var visited []string
+	visit := func(path string, entries []fs.DirEntry, err error) []fs.DirEntry {
+		mu.Lock()
+		defer mu.Unlock()
+		name, _ := filepath.Rel(longPath(root), path)
+		visited = append(visited, name)
+		if err != nil || name == "left" {
+			return nil
+		}
+		return entries
+	}
+	write(t, filepath.Join(root, "skipped", "e", "file"), 1)
+	err := r.Walk(context.Background(), root, visit, strings.ToUpper(filepath.Join(root, "skipped")))
+	slices.Sort(visited)
+	if want := []string{".", "a", `a\b`, "left"}; err != nil || !reflect.DeepEqual(visited, want) {
+		t.Errorf("visited %q, %v; want %q", visited, err, want)
+	}
+	if err := r.Walk(context.Background(), filepath.Join(root, "ignored", "c"), visit); !errors.Is(err, ErrIgnored) {
+		t.Errorf("inside an ignored area: error %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := r.Walk(ctx, root, visit); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: error %v", err)
 	}
 }

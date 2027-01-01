@@ -80,6 +80,9 @@ type Measurement struct {
 	ModifiedAt time.Time // Newest file, zero if there are none.
 	ReadState  inventory.ReadState
 	SharedSize bool // See inventory.Item.SharedSize.
+	// Exclusive is the part of Size that deleting the folder would free: without
+	// the files that also have a name outside it.
+	Exclusive int64
 }
 
 // Measure measures a folder, or a single file. It leaves out the paths in skip,
@@ -101,7 +104,7 @@ func (r *Reader) Measure(ctx context.Context, path string, skip ...string) (Meas
 		Measurement: Measurement{ReadState: inventory.ReadComplete},
 		reader:      r,
 		skip:        map[string]bool{},
-		names:       map[fileID]uint32{},
+		names:       map[fileID]linked{},
 		slots:       make(chan struct{}, workers-1),
 	}
 	for _, s := range skip {
@@ -126,6 +129,10 @@ func (r *Reader) Measure(ctx context.Context, path string, skip ...string) (Meas
 	}
 	// What remains are files with a name that was not met inside the folder.
 	m.SharedSize = len(m.names) > 0
+	m.Exclusive = m.Size
+	for _, file := range m.names {
+		m.Exclusive -= file.size
+	}
 	return m.Measurement, nil
 }
 
@@ -241,7 +248,12 @@ type measuring struct {
 
 	mu sync.Mutex // Protects what follows, and the calls to OnProgress.
 	Measurement
-	names map[fileID]uint32 // Names not met yet, for each file with more names.
+	names map[fileID]linked // Files with more names, until all are met.
+}
+
+type linked struct {
+	missing uint32 // Names not met yet.
+	size    int64
 }
 
 // failed records that something inside the measured folder could not be read.
@@ -357,14 +369,14 @@ func (m *measuring) file(path string) (int64, error) {
 	}
 	if info.NumberOfLinks > 1 {
 		id := fileID{info.VolumeSerialNumber, info.FileIndexHigh, info.FileIndexLow}
-		missing, met := m.names[id]
+		file, met := m.names[id]
 		if !met {
-			missing = info.NumberOfLinks
+			file = linked{info.NumberOfLinks, standard.AllocationSize}
 		}
-		if missing--; missing == 0 {
+		if file.missing--; file.missing == 0 {
 			delete(m.names, id)
 		} else {
-			m.names[id] = missing
+			m.names[id] = file
 		}
 		if met {
 			return 0, nil

@@ -21,8 +21,34 @@ type Entry struct {
 	// Command is the official cleanup command, only for caches. Add one only
 	// after checking it in the documentation of the program.
 	Command string
+	// Cleanup runs Command. Without it the tool empties the folder by itself.
+	Cleanup Cleanup
 	// Program is what the data belongs to. Only Data uses it.
 	Program Program
+}
+
+// Cleanup is an official command that the tool can run without a shell: it asks
+// nothing, downloads nothing and removes only what is recreated.
+type Cleanup struct {
+	Program string // Name of the executable, without extension.
+	Args    []string
+	// Locate are the arguments that only print the folder where the command
+	// acts, after Label. Joined with Inside it is the folder that gets cleaned.
+	Locate []string
+	Label  string
+	Inside string
+}
+
+// CleanupOf returns how to run the official command of a cache. The command is
+// the one in the catalog: the item, which can come from a file, only chooses it.
+// The result is false if the tool must empty the folder by itself.
+func CleanupOf(item inventory.Item) (Cleanup, bool) {
+	for _, entry := range Entries() {
+		if item.KnownCache && entry.Kind == Cache && entry.Purpose == item.Purpose && entry.Command == item.CleanupCommand {
+			return entry.Cleanup, entry.Cleanup.Program != ""
+		}
+	}
+	return Cleanup{}, false
 }
 
 // Kind tells when a known folder is a proposal.

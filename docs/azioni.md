@@ -47,6 +47,15 @@ La scansione salvata può avere giorni, quindi decide lo stato di adesso. Il too
 
 Il piano vale una volta sola e per 10 minuti. Una Voce rifiutata non ferma le altre. Se due Voci scelte sono una dentro l'altra, si agisce prima su quella interna e lo spazio si conta una volta.
 
+## Come si pulisce
+
+Se la cache ha un comando ufficiale, il tool esegue quello. Svuota lui stesso la cartella quando:
+
+- la cache non ha un comando, o il suo programma non c'è o sta in un repository;
+- il programma non conferma che il comando agisce proprio sulla cartella mostrata;
+- il comando chiede qualcosa, scarica altro, tocca dati diversi dalla cache o non è affidabile con tutte le versioni. I casi sono elencati in `internal/catalog/entries.go`.
+
+Se il comando parte e non riesce, il tool lo dice e non svuota la cartella. `pnpm store prune` toglie solo ciò che nessun progetto usa, e anche altre copie di pnpm che si riscaricano da sole.
 ## Versione di sviluppo
 
 Una versione compilata senza `--release` agisce solo dentro una cartella di prova creata da lei o dal test. Rifiuta ogni altro percorso, anche se raggiunto tramite un collegamento dentro la cartella di prova.

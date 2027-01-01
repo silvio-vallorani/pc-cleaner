@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,6 +70,37 @@ func TestEntries(t *testing.T) {
 				t.Errorf("%q appears twice", p)
 			}
 			seen[strings.ToLower(p)] = true
+		}
+	}
+}
+
+// Every command of the catalog runs with a known program, or is on this list of
+// those that the tool replaces by emptying the folder.
+func TestCleanup(t *testing.T) {
+	emptied := map[string]bool{
+		"npm --force cache npx rm": true, "yarn cache clean --mirror": true,
+		"dart pub cache clean": true, "npx playwright uninstall --all": true,
+	}
+	programs := []string{"npm", "pnpm", "yarn", "bun", "pip", "uv", "dotnet", "go", "ccache"}
+	for _, entry := range Entries() {
+		item := entry.Item(Software{})
+		cleanup, ok := CleanupOf(item)
+		if want := entry.Command != "" && !emptied[entry.Command]; ok != want {
+			t.Errorf("%s: runs %q = %v, want %v", entry.Purpose, entry.Command, ok, want)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if command := strings.Join(append([]string{cleanup.Program}, cleanup.Args...), " "); command != entry.Command {
+			t.Errorf("it shows %q and runs %q", entry.Command, command)
+		}
+		if !slices.Contains(programs, cleanup.Program) || len(cleanup.Locate) == 0 || strings.ContainsAny(entry.Command+strings.Join(cleanup.Locate, " "), "\"'`&|<>^%$;") {
+			t.Errorf("unexpected command %q: %+v", entry.Command, cleanup)
+		}
+		item.KnownCache = false
+		if _, ok := CleanupOf(item); ok {
+			t.Errorf("%q runs on something that is not a cache", entry.Command)
 		}
 	}
 }

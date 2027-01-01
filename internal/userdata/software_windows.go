@@ -49,20 +49,7 @@ func installedSoftware(reader *folders.Reader, roots map[string]string) (catalog
 	}))
 
 	home := roots["~"]
-	dirs := append(filepath.SplitList(os.Getenv("PATH")),
-		filepath.Join(roots["roaming"], "npm"),
-		filepath.Join(roots["local"], "pnpm"),
-		filepath.Join(roots["local"], `Microsoft\WindowsApps`),
-		filepath.Join(roots["local"], `Microsoft\WinGet\Links`),
-		filepath.Join(home, `.local\bin`),
-		filepath.Join(home, `.bun\bin`),
-		filepath.Join(home, `.cargo\bin`),
-		filepath.Join(home, `.opencode\bin`),
-		filepath.Join(home, `.lmstudio\bin`),
-		filepath.Join(home, `go\bin`),
-		filepath.Join(home, `scoop\shims`),
-	)
-	for _, dir := range dirs {
+	for _, dir := range commandDirs(roots) {
 		names, err := list(reader, dir)
 		errs = append(errs, err)
 		for _, name := range names {
@@ -90,6 +77,33 @@ func installedSoftware(reader *folders.Reader, roots map[string]string) (catalog
 	err = errors.Join(errs...)
 	s.Incomplete = err != nil
 	return s, err
+}
+
+// CommandDirs returns the folders where the programs of this PC are. Some may
+// not exist.
+func CommandDirs() ([]string, error) {
+	roots, err := userFolders()
+	if err != nil {
+		return nil, err
+	}
+	return commandDirs(roots), nil
+}
+
+func commandDirs(roots map[string]string) []string {
+	home := roots["~"]
+	return append(filepath.SplitList(os.Getenv("PATH")),
+		filepath.Join(roots["roaming"], "npm"),
+		filepath.Join(roots["local"], "pnpm"),
+		filepath.Join(roots["local"], `Microsoft\WindowsApps`),
+		filepath.Join(roots["local"], `Microsoft\WinGet\Links`),
+		filepath.Join(home, `.local\bin`),
+		filepath.Join(home, `.bun\bin`),
+		filepath.Join(home, `.cargo\bin`),
+		filepath.Join(home, `.opencode\bin`),
+		filepath.Join(home, `.lmstudio\bin`),
+		filepath.Join(home, `go\bin`),
+		filepath.Join(home, `scoop\shims`),
+	)
 }
 
 // list returns the names in a folder. It is not reader.ReadDir, because programs

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"slices"
+	"strings"
 
 	"pc-cleaner/internal/inventory"
 )
@@ -11,26 +12,43 @@ func Entries() []Entry {
 	return slices.Concat(caches, temporary, programs, agents)
 }
 
-// The commands were checked on 1 January 2027 in the documentation of each program.
+// The commands were checked on 1 January 2027 in the documentation and in the
+// source of each program. Those that the tool runs by itself are official(...).
+// It does not run the others, and empties the folder:
+//   - npm --force cache npx rm: npm 10, still in use, does not have it;
+//   - yarn cache clean --mirror: Yarn 1 accepts it too and cleans its own cache;
+//   - dart pub cache clean: it also removes the programs installed with Dart;
+//   - npx playwright uninstall --all: npx can download Playwright first.
 var caches = []Entry{
-	cache("Pacchetti scaricati da npm", "npm cache clean --force", "local/npm-cache/_cacache", "~/.npm/_cacache"),
-	cache("Pacchetti eseguiti con npx", "npm cache npx rm", "local/npm-cache/_npx", "~/.npm/_npx"),
-	cache("Pacchetti scaricati da pnpm e condivisi tra i progetti. Il comando toglie solo quelli non più usati", "pnpm store prune", "local/pnpm/store", "~/.local/share/pnpm/store"),
+	official("Pacchetti scaricati da npm", "npm cache clean --force",
+		Cleanup{Locate: words("config get cache"), Inside: "_cacache"}, "local/npm-cache/_cacache", "~/.npm/_cacache"),
+	cache("Pacchetti eseguiti con npx", "npm --force cache npx rm", "local/npm-cache/_npx", "~/.npm/_npx"),
+	official("Pacchetti scaricati da pnpm e condivisi tra i progetti. Il comando toglie solo quelli non più usati", "pnpm store prune",
+		Cleanup{Locate: words("store path"), Inside: ".."}, "local/pnpm/store", "~/.local/share/pnpm/store"),
 	cache("Informazioni sui pacchetti scaricate da pnpm", "", "local/pnpm-cache", "~/.cache/pnpm"),
-	cache("Pacchetti scaricati da Yarn 1", "yarn cache clean", "local/Yarn/Cache", "~/.cache/yarn"),
+	official("Pacchetti scaricati da Yarn 1", "yarn cache clean",
+		Cleanup{Locate: words("cache dir"), Inside: ".."}, "local/Yarn/Cache", "~/.cache/yarn"),
 	cache("Pacchetti scaricati da Yarn 2 e successivi", "yarn cache clean --mirror", "local/Yarn/Berry/cache", "~/.yarn/berry/cache"),
-	cache("Pacchetti scaricati da Bun", "bun pm cache rm", "~/.bun/install/cache"),
-	cache("Pacchetti Python scaricati da pip", "pip cache purge", "local/pip/cache", "~/.cache/pip"),
-	cache("Pacchetti Python scaricati da uv", "uv cache clean", "local/uv/cache", "~/.cache/uv"),
-	cache("Pacchetti .NET scaricati da NuGet", "dotnet nuget locals global-packages --clear", "~/.nuget/packages"),
-	cache("Risposte dei server NuGet", "dotnet nuget locals http-cache --clear", "local/NuGet/v3-cache", "~/.local/share/NuGet/http-cache"),
-	cache("Risultati di compilazione di Go", "go clean -cache", "local/go-build", "~/.cache/go-build"),
-	cache("Moduli scaricati da Go", "go clean -modcache", "~/go/pkg/mod"),
+	official("Pacchetti scaricati da Bun", "bun pm cache rm",
+		Cleanup{Locate: words("pm cache")}, "~/.bun/install/cache"),
+	official("Pacchetti Python scaricati da pip", "pip cache purge",
+		Cleanup{Locate: words("cache dir")}, "local/pip/cache", "~/.cache/pip"),
+	official("Pacchetti Python scaricati da uv", "uv cache clean",
+		Cleanup{Locate: words("cache dir")}, "local/uv/cache", "~/.cache/uv"),
+	official("Pacchetti .NET scaricati da NuGet", "dotnet nuget locals global-packages --clear",
+		Cleanup{Locate: words("nuget locals global-packages --list"), Label: "global-packages:"}, "~/.nuget/packages"),
+	official("Risposte dei server NuGet", "dotnet nuget locals http-cache --clear",
+		Cleanup{Locate: words("nuget locals http-cache --list"), Label: "http-cache:"}, "local/NuGet/v3-cache", "~/.local/share/NuGet/http-cache"),
+	official("Risultati di compilazione di Go", "go clean -cache",
+		Cleanup{Locate: words("env GOCACHE")}, "local/go-build", "~/.cache/go-build"),
+	official("Moduli scaricati da Go", "go clean -modcache",
+		Cleanup{Locate: words("env GOMODCACHE")}, "~/go/pkg/mod"),
 	cache("Pacchetti Rust scaricati da Cargo", "", "~/.cargo/registry", "~/.cargo/git"),
 	cache("Pacchetti e risultati di compilazione di Gradle", "", "~/.gradle/caches"),
 	cache("Versioni di Gradle scaricate dai progetti", "", "~/.gradle/wrapper/dists"),
 	cache("Pacchetti scaricati da Dart e Flutter. Il comando toglie anche i programmi installati con Dart", "dart pub cache clean", "local/Pub/Cache/hosted", "~/.pub-cache/hosted"),
-	cache("Risultati di compilazione C e C++ di ccache", "ccache --clear", "local/ccache", "~/.cache/ccache"),
+	official("Risultati di compilazione C e C++ di ccache", "ccache --clear",
+		Cleanup{Locate: words("--get-config cache_dir")}, "local/ccache", "~/.cache/ccache"),
 	cache("Indici di codice C e C++ di Visual Studio Code", "", "local/Microsoft/vscode-cpptools", "~/.cache/vscode-cpptools"),
 	cache("File di intestazione di Node.js per compilare moduli nativi", "", "local/node-gyp/Cache", "~/.cache/node-gyp"),
 	cache("Browser scaricati da Playwright", "npx playwright uninstall --all", "local/ms-playwright", "~/.cache/ms-playwright"),
@@ -160,6 +178,17 @@ var agents = []Entry{
 	agent(Program{Name: "Kode"}, "~/.kode"),
 	agent(Program{Name: "Neovate"}, "~/.neovate"),
 	agent(Program{Name: "Mux"}, "~/.mux"),
+}
+
+// words splits a text at the spaces. No command here needs quotes.
+func words(text string) []string { return strings.Fields(text) }
+
+func official(purpose, command string, cleanup Cleanup, paths ...string) Entry {
+	entry := cache(purpose, command, paths...)
+	program := words(command)
+	cleanup.Program, cleanup.Args = program[0], program[1:]
+	entry.Cleanup = cleanup
+	return entry
 }
 
 func cache(purpose, command string, paths ...string) Entry {

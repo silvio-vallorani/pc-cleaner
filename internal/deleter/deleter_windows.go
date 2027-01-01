@@ -82,6 +82,16 @@ func newEngine(untouchable, roots []string) (*Engine, error) {
 	return &e, nil
 }
 
+// Check returns why the engine would refuse to act on a folder, or nil.
+func (e *Engine) Check(path string) error {
+	target, _, err := e.open(path, 0)
+	if err != nil {
+		return err
+	}
+	target.close()
+	return nil
+}
+
 // Empty removes the content of a folder and keeps the folder. It leaves files in
 // use, and the paths in skip with the folders that contain them. When ctx is
 // cancelled it stops before the next file. The caller completes the Outcome with

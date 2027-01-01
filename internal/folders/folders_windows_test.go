@@ -158,15 +158,15 @@ func TestMeasureHardLinks(t *testing.T) {
 	}
 
 	link(`dir\sub\two`)
-	if m := measure(t, dir); m.Size != 64*kb || m.SharedSize {
+	if m := measure(t, dir); m.Size != 64*kb || m.SharedSize || m.Exclusive != m.Size {
 		t.Errorf("two names inside: %+v", m)
 	}
 	// The skipped folder is another item, so its name counts as outside.
-	if m := measure(t, dir, filepath.Join(dir, "sub")); m.Size != 64*kb || !m.SharedSize {
+	if m := measure(t, dir, filepath.Join(dir, "sub")); m.Size != 64*kb || !m.SharedSize || m.Exclusive != 0 {
 		t.Errorf("second name in a skipped folder: %+v", m)
 	}
 	link(`outside\three`)
-	if m := measure(t, dir); m.Size != 64*kb || !m.SharedSize {
+	if m := measure(t, dir); m.Size != 64*kb || !m.SharedSize || m.Exclusive != 0 {
 		t.Errorf("third name outside: %+v", m)
 	}
 }

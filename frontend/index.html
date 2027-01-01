@@ -23,9 +23,15 @@
   <main>
     <div id="error" class="notice error" role="alert" hidden></div>
 
-    <section id="progress" class="notice" aria-label="Avanzamento della scansione" hidden>
+    <section id="progress" class="notice" aria-label="Avanzamento" hidden>
       <p id="progress-text" role="status"></p>
       <progress id="progress-bar" aria-labelledby="progress-text"></progress>
+    </section>
+
+    <section id="report" class="notice" aria-labelledby="report-title" tabindex="-1" hidden>
+      <h2 id="report-title"></h2>
+      <div id="report-body"></div>
+      <button id="close-report" type="button">Chiudi</button>
     </section>
 
     <section id="empty" class="empty" hidden>
@@ -50,8 +56,14 @@
   </main>
 
   <footer id="total" hidden>
-    <p id="total-text" role="status"></p>
-    <p class="muted">PC Cleaner non elimina nulla: il totale ti aiuta a decidere.</p>
+    <div>
+      <p id="total-text" role="status"></p>
+      <p id="old-scan" class="muted" hidden>Questa scansione non ha i dati per pulire o eliminare: serve una nuova scansione.</p>
+    </div>
+    <div class="actions">
+      <button id="clean" type="button">Pulisci</button>
+      <button id="delete" type="button" class="danger">Elimina</button>
+    </div>
   </footer>
 
   <dialog id="confirm-delete" aria-labelledby="confirm-title" aria-describedby="confirm-text">

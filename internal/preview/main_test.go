@@ -27,13 +27,15 @@ func TestInterface(t *testing.T) {
 		http.ServeFile(w, r, "interface_test.js")
 	})
 	server := httptest.NewServer(mux)
-	defer server.Close()
+	t.Cleanup(server.Close) // After the parallel subtests.
 
 	title := regexp.MustCompile(`<title>(.*?)</title>`)
-	for _, query := range []string{"", "?state=empty", "?state=load-error", "?state=scan-error"} {
+	for _, query := range []string{"", "?state=empty", "?state=load-error", "?state=scan-error",
+		"?state=actions", "?state=old-scan", "?state=prepare-error", "?state=action-error"} {
 		t.Run(query, func(t *testing.T) {
+			t.Parallel()
 			out, err := exec.Command(chrome, "--headless", "--disable-gpu", "--no-first-run",
-				"--user-data-dir="+t.TempDir(), "--virtual-time-budget=20000", "--dump-dom",
+				"--user-data-dir="+t.TempDir(), "--virtual-time-budget=60000", "--dump-dom",
 				server.URL+"/"+query).Output()
 			if err != nil {
 				t.Fatal(err)

@@ -49,6 +49,6 @@ func handler(frontend string, extraScripts ...string) http.Handler {
 
 func main() {
 	const address = "localhost:8765"
-	fmt.Printf("http://%s\nAltri stati: ?state=empty, ?state=load-error, ?state=scan-error\n", address)
+	fmt.Printf("http://%s\nAltri stati: ?state=empty, ?state=load-error, ?state=scan-error, ?state=old-scan, ?state=prepare-error, ?state=action-error\n", address)
 	log.Fatal(http.ListenAndServe(address, handler("frontend")))
 }

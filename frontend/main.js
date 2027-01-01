@@ -5,8 +5,19 @@
 //   StartScan()         -> Scan when finished, null when cancelled
 //   CancelScan()
 //   DeleteSavedScans()
+//   PreparePlan(ids)    -> Plan, or null when cancelled. Changes nothing.
+//   ExecutePlan(code, names) -> Result plus "scan", the updated Scan
+//   CancelAction()      stops PreparePlan, or ExecutePlan before the next item
+//   OpenInstalledApps() opens the "App installate" page of Windows
+// The types are in internal/inventory. ids is a list of ItemID {area, distribution,
+// path}. names has one {area, distribution, path, name} for each item that requires
+// the name, exactly as the person wrote it: the backend checks it again.
+// ExecutePlan rejects only if it has touched nothing. Every later problem, and the
+// items skipped by CancelAction, are outcomes with their reason.
+//
 // A rejected promise is shown as an error. During a scan the backend emits the
 // event "scan:progress" with {step, steps, message}: step counts the finished steps.
+// PreparePlan and ExecutePlan emit "action:progress" with the same fields.
 
 const AREAS = {
   appdata: ["Cache e residui"],
@@ -26,18 +37,29 @@ const AREAS = {
   ],
 };
 
+// The keys are the actions of internal/inventory and the ids of the buttons.
+const ACTIONS = {
+  clean: { verb: "Pulisci", one: "cache", many: "cache", confirmation: "summary" },
+  delete: { verb: "Elimina", one: "proposta", many: "proposte", confirmation: "contents" },
+};
+
+const OUTCOMES = { done: "Fatta", partial: "Fatta in parte", notDone: "Non eseguita" };
+
 const $ = (id) => document.getElementById(id);
 const dateFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "long" });
 const dateTimeFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "long", timeStyle: "short" });
 
 let scan = null;
-let scanning = false;
-const selected = new Set();
+let busy = ""; // "scan", "prepare" or "execute" while the backend works.
+const selected = new Set(); // Keys of the selected items.
 
-// Same rule as Item.IsSelectable in internal/inventory.
+const idOf = ({ area, distribution, path }) => ({ area, distribution, path });
+const keyOf = (item) => JSON.stringify([item.area, item.distribution, item.path]);
+
 const isProposal = (item) => item.reason !== "" && item.purpose !== "";
 const isBlocked = (item) => (item.blockReasons ?? []).length > 0;
-const isSelectable = (item) => isProposal(item) && !isBlocked(item);
+const isSelectable = (item) => Boolean(item.action); // The backend decides.
+const selectedItems = () => scan.items.filter((item) => isSelectable(item) && selected.has(keyOf(item)));
 
 // Strings become text nodes, never HTML: folder names are not trusted.
 function el(tag, props, ...children) {
@@ -76,11 +98,11 @@ function renderItem(item) {
     const checkbox = el("input", {
       type: "checkbox",
       disabled: !isSelectable(item),
-      checked: selected.has(item),
+      checked: selected.has(keyOf(item)),
     });
     checkbox.addEventListener("change", () => {
-      if (checkbox.checked && isSelectable(item)) selected.add(item);
-      else selected.delete(item);
+      if (checkbox.checked && isSelectable(item)) selected.add(keyOf(item));
+      else selected.delete(keyOf(item));
       renderTotal();
     });
     title = el("label", {}, checkbox, path);
@@ -116,6 +138,7 @@ function renderItem(item) {
         "una parte dei file è usata anche fuori da questa voce, quindi lo spazio recuperabile può essere minore.")
       : null,
     item.cleanupCommand ? renderCommand(item.cleanupCommand) : null,
+    item.programName ? renderUninstall(item.programName) : null,
     ignored.length > 0
       ? el("details", {},
         el("summary", {}, `File ignorati da git: ${plural(ignored.length, "voce", "voci")}, ${formatSize(ignored.reduce((sum, file) => sum + file.size, 0))}`),
@@ -124,15 +147,35 @@ function renderItem(item) {
       : null);
 }
 
+async function copyText(text) {
+  try {
+    return await window.runtime.ClipboardSetText(text);
+  } catch {
+    return false;
+  }
+}
+
+function renderUninstall(name) {
+  const button = el("button", { type: "button", ariaLabel: `Disinstalla ${name} da Windows` }, "Disinstalla da Windows");
+  const result = el("span", { role: "status" });
+  button.addEventListener("click", async () => {
+    result.textContent = "";
+    const copied = await copyText(name);
+    try {
+      await window.go.main.App.OpenInstalledApps();
+      result.textContent = `${copied ? "Nome copiato: incollalo" : `Scrivi "${name}"`} nella ricerca di "App installate", poi scegli Disinstalla. Alla fine fai una nuova scansione.`;
+    } catch (error) {
+      result.textContent = `Pagina non aperta: ${error.message ?? error}`;
+    }
+  });
+  return el("div", { className: "command" }, button, result);
+}
+
 function renderCommand(command) {
   const button = el("button", { type: "button", ariaLabel: `Copia il comando ${command}` }, "Copia");
   const result = el("span", { role: "status" });
   button.addEventListener("click", async () => {
-    let copied = false;
-    try {
-      copied = await window.runtime.ClipboardSetText(command);
-    } catch { /* Reported below, like a false result. */ }
-    result.textContent = copied ? "Copiato" : "Copia non riuscita: seleziona il comando a mano.";
+    result.textContent = await copyText(command) ? "Copiato" : "Copia non riuscita: seleziona il comando a mano.";
   });
   return el("div", { className: "command" },
     el("span", {}, "Comando ufficiale di pulizia:"), el("code", {}, command), button, result);
@@ -170,19 +213,39 @@ function renderGroups() {
   }));
 }
 
+// Reports whether one item is a folder inside the other.
+function isInside(item, other) {
+  if (item.distribution !== other.distribution) return false;
+  const fold = (path) => (item.distribution ? path : path.toLowerCase().replaceAll("\\", "/"));
+  return fold(item.path).startsWith(`${fold(other.path)}/`);
+}
+
+// An item inside another one is already in its size.
+function recoverable(items) {
+  const outer = items.filter((item) => !items.some((other) => isInside(item, other)));
+  const size = formatSize(outer.reduce((sum, item) => sum + item.size, 0));
+  return outer.some((item) => item.sharedSize) ? `fino a ${size}` : size;
+}
+
 function renderTotal() {
-  const items = [...selected];
+  const items = selectedItems();
   let text = "Nessuna proposta selezionata";
   if (items.length > 0) {
-    const size = formatSize(items.reduce((sum, item) => sum + item.size, 0));
-    const upTo = items.some((item) => item.sharedSize) ? "fino a " : "";
-    text = `${plural(items.length, "proposta selezionata", "proposte selezionate")} · Totale recuperabile: ${upTo}${size}`;
+    text = `${plural(items.length, "proposta selezionata", "proposte selezionate")} · Totale recuperabile: ${recoverable(items)}`;
     if (items.some((item) => item.readState === "partial")) text += " (alcuni pesi sono parziali)";
   }
   $("total-text").textContent = text;
+  $("old-scan").hidden = scan.canAct;
+  for (const [action, { verb, one, many }] of Object.entries(ACTIONS)) {
+    const chosen = items.filter((item) => item.action === action);
+    $(action).disabled = busy !== "" || !scan.canAct || chosen.length === 0;
+    $(action).textContent = chosen.length > 0
+      ? `${verb} ${plural(chosen.length, one, many)} (${recoverable(chosen)})`
+      : verb;
+  }
 }
 
-function setScan(next) {
+function setScan(next, keepSelection = false) {
   // Go writes an empty list as null.
   scan = next && {
     ...next,
@@ -190,7 +253,7 @@ function setScan(next) {
     warnings: next.warnings ?? [],
     virtualDisks: next.virtualDisks ?? [],
   };
-  selected.clear();
+  if (!keepSelection) selected.clear();
   $("empty").hidden = scan !== null;
   $("inventory").hidden = $("total").hidden = scan === null;
   $("status").textContent = scan
@@ -216,40 +279,243 @@ function showProgress({ step, steps, message }) {
   }
 }
 
-function setScanning(active) {
-  scanning = active;
-  $("progress").hidden = $("cancel").hidden = !active;
-  $("scan").hidden = $("delete-scans").disabled = active;
+function setBusy(next) {
+  busy = next;
+  $("progress").hidden = $("cancel").hidden = !busy;
+  $("scan").hidden = $("delete-scans").disabled = Boolean(busy);
   $("cancel").disabled = false;
-  $("empty").hidden = active || scan !== null;
+  $("empty").hidden = Boolean(busy) || scan !== null;
+  if (scan) renderTotal();
   // The focused button disappears: move the focus to the one that replaces it.
-  $(active ? "cancel" : "scan").focus();
+  $(busy ? "cancel" : "scan").focus();
+}
+
+function begin(kind, message) {
+  $("progress-bar").removeAttribute("value"); // Indeterminate until the first event.
+  showProgress({ message });
+  setBusy(kind);
 }
 
 async function startScan() {
-  if (scanning) return;
+  if (busy) return;
   showError();
-  $("progress-bar").removeAttribute("value"); // Indeterminate until the first event.
-  showProgress({ message: "Scansione in corso…" });
-  setScanning(true);
+  begin("scan", "Scansione in corso…");
   try {
     const result = await window.go.main.App.StartScan();
-    if (result) setScan(result);
+    if (result) {
+      hideReport();
+      setScan(result);
+    }
   } catch (error) {
     showError("Scansione non riuscita", error);
   } finally {
-    setScanning(false);
+    setBusy("");
   }
 }
 
-async function cancelScan() {
+async function cancel() {
   $("cancel").disabled = true;
-  $("progress-text").textContent = "Annullamento in corso…";
+  $("progress-text").textContent = busy === "execute"
+    ? "Finisco la voce in corso, poi mi fermo…"
+    : "Annullamento in corso…";
   try {
-    await window.go.main.App.CancelScan();
+    await (busy === "scan" ? window.go.main.App.CancelScan() : window.go.main.App.CancelAction());
   } catch (error) {
     $("cancel").disabled = false;
     showError("Annullamento non riuscito", error);
+  }
+}
+
+// ask opens a window and resolves to true only if the person confirms. With
+// requiredName, the person must first write exactly that name.
+function ask({ title, body, confirmLabel, danger, requiredName }) {
+  return new Promise((resolve) => {
+    const no = el("button", { type: "button" }, "Annulla");
+    const yes = el("button", { type: "button", className: danger ? "danger" : "primary" }, confirmLabel);
+    const heading = el("h2", { id: "action-title" }, title);
+    const content = el("div", { className: "dialog-body" }, ...body);
+    if (requiredName !== undefined) {
+      const input = el("input", { type: "text", className: "name-input", autocomplete: "off", spellcheck: false });
+      const matches = () => requiredName !== "" && input.value === requiredName;
+      yes.disabled = true;
+      input.addEventListener("input", () => { yes.disabled = !matches(); });
+      content.append(el("label", {}, "Nome della cartella, con le stesse maiuscole", input));
+    }
+    const dialog = el("dialog", { className: "action" }, heading, content,
+      el("div", { className: "actions" }, no, yes));
+    dialog.setAttribute("aria-labelledby", heading.id);
+    const finish = (confirmed) => {
+      dialog.close();
+      dialog.remove();
+      resolve(confirmed);
+    };
+    dialog.addEventListener("close", () => finish(false)); // Esc.
+    no.addEventListener("click", () => finish(false));
+    // The second click of a double click must not confirm the next window.
+    let ready = false;
+    setTimeout(() => { ready = true; }, 400);
+    yes.addEventListener("click", () => {
+      if (ready) finish(true);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    no.focus();
+  });
+}
+
+const pathOf = (item) => el("span", { className: "path" },
+  item.distribution ? `WSL ${item.distribution}: ${item.path}` : item.path);
+
+function renderRefused(refused) {
+  return el("ul", { className: "items" }, ...refused.map((item) =>
+    el("li", { className: "item" }, pathOf(item),
+      el("p", { className: "blocked" }, "Non eseguibile: ", item.reason))));
+}
+
+function renderSizes(title, contents) {
+  return contents?.length > 0
+    ? el("div", {}, el("strong", {}, title), el("ul", {}, ...contents.map(({ path, size }) =>
+      el("li", {}, el("span", { className: "path" }, path), ` · ${formatSize(size)}`))))
+    : null;
+}
+
+function renderPlanItem(item) {
+  let how = null;
+  if (item.command) how = el("p", {}, "Comando ufficiale che verrà eseguito: ", el("code", {}, item.command));
+  else if (item.action === "clean") how = el("p", {}, "La cartella verrà svuotata.");
+  else if (item.keepFolder) how = el("p", {}, "Il contenuto verrà eliminato, la cartella vuota resta.");
+  return el("li", { className: "item" },
+    el("div", { className: "item-head" }, pathOf(item), el("span", { className: "size" }, recoverable([item]))),
+    el("p", {}, item.purpose),
+    how,
+    renderSizes("Contenuto principale:", item.contents),
+    renderSizes("Voci contenute:", item.inner),
+    item.sharedSize
+      ? el("p", { className: "note" }, el("strong", {}, "Peso condiviso: "),
+        "una parte dei file è usata anche fuori da questa voce, quindi si può liberare meno spazio.")
+      : null,
+    ...(item.warnings ?? []).map((text) => el("p", { className: "blocked" }, text)),
+    item.skip?.length > 0
+      ? el("div", {}, el("strong", {}, "Non verranno toccati:"),
+        el("ul", {}, ...item.skip.map((path) => el("li", { className: "path" }, path))))
+      : null);
+}
+
+// confirmPlan goes through the steps required by each item. It returns the
+// written names, or null as soon as the person cancels.
+async function confirmPlan(action, { items, refused }) {
+  const { verb, one, many } = ACTIONS[action];
+  const isDelete = action === "delete";
+  const named = items.filter((item) => item.confirmations.includes("name"));
+  const confirmed = await ask({
+    title: `${verb} ${plural(items.length, one, many)}: ${recoverable(items)}`,
+    body: [
+      el("p", {}, isDelete
+        ? el("strong", {}, "L'eliminazione è definitiva: niente cestino.")
+        : "I programmi ricreano queste cache quando servono."),
+      el("ul", { className: "items" }, ...items.map(renderPlanItem)),
+      ...(refused.length > 0 ? [el("h3", {}, "Escluse dopo il ricontrollo"), renderRefused(refused)] : []),
+    ],
+    confirmLabel: named.length > 0 ? "Continua" : isDelete ? "Elimina per sempre" : "Pulisci",
+    danger: isDelete,
+  });
+  if (!confirmed) return null;
+
+  const names = [];
+  for (const [index, item] of named.entries()) {
+    const last = index === named.length - 1;
+    const requiredName = item.requiredName ?? "";
+    const written = await ask({
+      title: `Area delicata: cartella ${index + 1} di ${named.length}`,
+      body: [
+        el("p", {}, pathOf(item), ` · ${recoverable([item])}`),
+        el("p", {}, "Per eliminarla per sempre scrivi il suo nome: ", el("strong", { className: "path" }, requiredName)),
+      ],
+      confirmLabel: last ? "Elimina per sempre" : "Continua",
+      danger: true,
+      requiredName,
+    });
+    if (!written) return null;
+    names.push({ ...idOf(item), name: requiredName });
+  }
+  return names;
+}
+
+// In doubt the tool does not act: every item must be one that the person chose,
+// with the action and the confirmation of the pressed button.
+function checkPlan(action, chosen, plan) {
+  const keys = new Set(chosen.map(keyOf));
+  const items = (plan.items ?? []).map((item) => ({ ...item, confirmations: item.confirmations ?? [] }));
+  if (!items.every((item) => keys.has(keyOf(item)) && item.action === action
+    && item.confirmations.includes(ACTIONS[action].confirmation))) {
+    throw new Error("il piano ricevuto non corrisponde alla selezione");
+  }
+  return { code: plan.code, items, refused: plan.refused ?? [] };
+}
+
+function hideReport() {
+  $("report").hidden = true;
+}
+
+function showReport(title, ...body) {
+  $("report-title").textContent = title;
+  $("report-body").replaceChildren(...body.filter((child) => child != null));
+  $("report").hidden = false;
+}
+
+function showResult(result, refused) {
+  const outcomes = result.outcomes ?? [];
+  showReport(`Esito: ${formatSize(result.freed)} liberati`,
+    el("ul", { className: "items" }, ...outcomes.map((outcome) =>
+      el("li", { className: "item" },
+        el("div", { className: "item-head" }, pathOf(outcome),
+          el("span", { className: "size" }, `${formatSize(outcome.freed)} liberati`)),
+        el("p", { className: outcome.state === "done" ? "" : "blocked" },
+          el("strong", {}, OUTCOMES[outcome.state] ?? "Esito sconosciuto"),
+          outcome.reason ? `: ${outcome.reason}` : null)))),
+    refused.length > 0 ? renderRefused(refused) : null,
+    ...(result.warnings ?? []).map((text) => el("p", { className: "blocked" }, text)),
+    outcomes.some((outcome) => outcome.distribution && outcome.freed > 0)
+      ? el("p", { className: "note" }, "Lo spazio liberato in WSL resta nel disco virtuale, che non si restringe da solo.")
+      : null);
+}
+
+async function runAction(action) {
+  if (busy || !scan?.canAct) return;
+  const chosen = selectedItems().filter((item) => item.action === action);
+  if (chosen.length === 0) return;
+  const { verb } = ACTIONS[action];
+  showError();
+  hideReport();
+  let focusOn = action;
+  try {
+    begin("prepare", "Ricontrollo delle voci in corso…");
+    const answer = await window.go.main.App.PreparePlan(chosen.map(idOf));
+    setBusy("");
+    if (!answer) return;
+    const plan = checkPlan(action, chosen, answer);
+    if (plan.refused.length > 0) {
+      for (const item of plan.refused) selected.delete(keyOf(item));
+      renderGroups();
+      renderTotal();
+      showReport("Voci tolte dalla selezione", renderRefused(plan.refused));
+      focusOn = "report";
+    }
+    if (plan.items.length === 0) return;
+    const names = await confirmPlan(action, plan);
+    if (!names) return;
+
+    begin("execute", `${verb}: in corso…`);
+    const result = await window.go.main.App.ExecutePlan(plan.code, names);
+    for (const item of plan.items) selected.delete(keyOf(item));
+    setScan(result.scan ?? scan, true);
+    showResult(result, plan.refused);
+    focusOn = "report";
+  } catch (error) {
+    showError(`${verb}: azione non riuscita`, error);
+  } finally {
+    if (busy) setBusy("");
+    $($(focusOn).disabled ? "scan" : focusOn).focus();
   }
 }
 
@@ -257,6 +523,7 @@ async function deleteSavedScans() {
   showError();
   try {
     await window.go.main.App.DeleteSavedScans();
+    hideReport();
     setScan(null);
     $("status").textContent = "Scansioni salvate cancellate.";
   } catch (error) {
@@ -266,7 +533,12 @@ async function deleteSavedScans() {
 
 async function start() {
   $("scan").addEventListener("click", startScan);
-  $("cancel").addEventListener("click", cancelScan);
+  $("cancel").addEventListener("click", cancel);
+  $("close-report").addEventListener("click", () => {
+    hideReport();
+    $("scan").focus();
+  });
+  for (const action of Object.keys(ACTIONS)) $(action).addEventListener("click", () => runAction(action));
   $("sort").addEventListener("change", renderGroups);
   $("delete-scans").addEventListener("click", () => $("confirm-delete").showModal());
   $("confirm-delete").addEventListener("submit", (event) => {
@@ -274,12 +546,14 @@ async function start() {
   });
 
   try {
-    window.runtime.EventsOn("scan:progress", (progress) => {
-      // A late event must not hide that the scan is being cancelled.
-      if (scanning && !$("cancel").disabled) showProgress(progress);
-    });
+    for (const name of ["scan", "action"]) {
+      window.runtime.EventsOn(`${name}:progress`, (progress) => {
+        // A late event must not hide that the work is being cancelled.
+        if (busy && (busy === "scan") === (name === "scan") && !$("cancel").disabled) showProgress(progress);
+      });
+    }
     const last = await window.go.main.App.LastScan();
-    if (!scanning && !scan) setScan(last);
+    if (!busy && !scan) setScan(last);
   } catch (error) {
     showError("Ultima scansione non disponibile", error);
   }

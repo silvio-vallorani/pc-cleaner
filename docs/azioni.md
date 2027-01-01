@@ -33,6 +33,20 @@ Sulle Voci già mostrate dalla scansione si può pulire, eliminare o aprire la p
 - Un repository con worktree collegati è bloccato: senza di esso non funzionano.
 - Un worktree collegato si valuta da solo. Se è pulito e la sua cartella sparisce, il repository principale non perde rami né commit. Git però continua a elencarlo, quindi il repository principale resta bloccato finché non si esegue `git worktree prune` al suo interno. Git lo fa anche da solo, di norma dopo tre mesi.
 
+## Ricontrollo
+
+La scansione salvata può avere giorni, quindi decide lo stato di adesso. Il tool ricontrolla ogni Voce quando prepara il piano e di nuovo subito prima di agire. La rifiuta, con il motivo, se:
+
+- non è nell'ultima scansione, non esiste più o si raggiunge tramite un collegamento;
+- la regola del catalogo non vale più, per esempio perché il programma è stato reinstallato;
+- è o contiene un repository non pulito, anche creato dopo la scansione. Fanno eccezione le cache note;
+- un collegamento già noto porta al suo interno. Un collegamento creato dopo la scansione si vede solo con una nuova scansione;
+- contiene una Voce che non si può selezionare;
+- è da eliminare e non si legge per intero, oppure contiene un'area ignorata o un disco virtuale. Pulire e svuotare invece li lasciano al loro posto;
+- è da eliminare e il contenuto è cambiato tra il piano e l'esecuzione. Fanno eccezione le cartelle che si svuotano, perché i programmi ci scrivono di continuo.
+
+Il piano vale una volta sola e per 10 minuti. Una Voce rifiutata non ferma le altre. Se due Voci scelte sono una dentro l'altra, si agisce prima su quella interna e lo spazio si conta una volta.
+
 ## Versione di sviluppo
 
 Una versione compilata senza `--release` agisce solo dentro una cartella di prova creata da lei o dal test. Rifiuta ogni altro percorso, anche se raggiunto tramite un collegamento dentro la cartella di prova.

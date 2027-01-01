@@ -69,6 +69,11 @@ func Block(items []inventory.Item, found []inventory.Link) []inventory.Link {
 	})
 }
 
+// Contains reports whether inner is a folder below outer, by their paths alone.
+func Contains(outer, inner inventory.Item) bool {
+	return placeOf(inner.Distribution, inner.Path).inside(placeOf(outer.Distribution, outer.Path))
+}
+
 func describe(link inventory.Link) string {
 	if link.Distribution != "" {
 		return link.Path + " (WSL " + link.Distribution + ")"

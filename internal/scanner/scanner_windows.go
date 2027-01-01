@@ -158,7 +158,7 @@ func combine(ctx context.Context, reader *folders.Reader, all []inventory.Item) 
 	// The repositories inside a known cache are part of it.
 	items = slices.DeleteFunc(items, func(item inventory.Item) bool {
 		return item.Area == inventory.AreaRepositories && slices.ContainsFunc(items, func(outer inventory.Item) bool {
-			return outer.KnownCache && contains(outer, item)
+			return outer.KnownCache && links.Contains(outer, item)
 		})
 	})
 
@@ -167,7 +167,7 @@ func combine(ctx context.Context, reader *folders.Reader, all []inventory.Item) 
 		item := &items[i]
 		var inner []string
 		for _, other := range items {
-			if !contains(*item, other) {
+			if !links.Contains(*item, other) {
 				continue
 			}
 			inner = append(inner, other.Path)
@@ -194,16 +194,6 @@ func combine(ctx context.Context, reader *folders.Reader, all []inventory.Item) 
 
 func samePlace(a, b inventory.Item) bool {
 	return a.Distribution == b.Distribution && place(a) == place(b)
-}
-
-// contains reports whether inner is a folder below outer.
-func contains(outer, inner inventory.Item) bool {
-	separator := `\`
-	if outer.Distribution != "" {
-		separator = "/"
-	}
-	return outer.Distribution == inner.Distribution && !samePlace(outer, inner) &&
-		strings.HasPrefix(place(inner), strings.TrimSuffix(place(outer), separator)+separator)
 }
 
 // place makes two spellings of the same Windows path equal.

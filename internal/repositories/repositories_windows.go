@@ -23,6 +23,10 @@ import (
 // the time goes into starting git.
 const inspectors = 8
 
+// NoGit is the warning of Analyze when git is missing. Then every repository it
+// finds is blocked.
+const NoGit = "Git non è installato su Windows: lo stato dei repository non si può verificare."
+
 // Roots returns the folders to search: the user folder, and the D drive if
 // there is one.
 func Roots() ([]string, error) {
@@ -48,7 +52,7 @@ func Analyze(ctx context.Context, reader *folders.Reader, roots, skip []string) 
 	if err == nil {
 		inspect = git.Inspect
 	} else {
-		warnings = append(warnings, "Git non è installato su Windows: lo stato dei repository non si può verificare.")
+		warnings = append(warnings, NoGit)
 		inspect = func(ctx context.Context, _ string) (gitstate.State, error) {
 			return gitstate.State{BlockReasons: []string{"Stato non verificabile: git non è installato"}}, ctx.Err()
 		}

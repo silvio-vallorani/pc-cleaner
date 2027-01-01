@@ -250,3 +250,34 @@ func TestInstalledSoftware(t *testing.T) {
 		t.Errorf("commands = %q, extensions = %q", s.Commands, s.Extensions)
 	}
 }
+
+func TestCatalogItem(t *testing.T) {
+	a, home := newAnalysis(t)
+	for _, name := range []string{`.cline`, `AppData\Local\npm-cache\_cacache`, `AppData\Local\Temp`, `AppData\Roaming\Big`} {
+		write(t, filepath.Join(home, name, "x"), 1)
+	}
+	absent := func() (catalog.Software, error) { return catalog.Software{}, nil }
+	never := func() (catalog.Software, error) { return catalog.Software{}, errors.New("guasto") }
+	for name, tt := range map[string]struct {
+		path     string
+		software func() (catalog.Software, error)
+		action   inventory.Action
+		known    bool
+		fails    bool
+	}{
+		"absent program": {`.cline`, absent, inventory.ActionDelete, true, false},
+		"installed again": {`.cline`, func() (catalog.Software, error) {
+			return catalog.Software{Commands: []string{"cline"}, Extensions: []string{"saoudrizwan.claude-dev-1"}}, nil
+		}, inventory.ActionNone, true, false},
+		"cannot tell": {`.cline`, never, "", false, true},
+		"cache":       {`AppData\Local\npm-cache\_cacache`, never, inventory.ActionClean, true, false},
+		"Temp":        {`appdata\local\TEMP`, never, inventory.ActionDelete, true, false},
+		"unknown":     {`AppData\Roaming\Big`, never, "", false, false},
+		"missing":     {`.qwen`, never, "", false, false},
+	} {
+		item, known, err := a.catalogItem(filepath.Join(home, tt.path), tt.software)
+		if known != tt.known || (err != nil) != tt.fails || item.Action() != tt.action {
+			t.Errorf("%s: %+v, %v, %v", name, item, known, err)
+		}
+	}
+}

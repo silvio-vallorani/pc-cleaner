@@ -88,6 +88,12 @@ type PlanItem struct {
 	RequiredName string `json:"requiredName"`
 }
 
+// WrittenName is what the person wrote to confirm an item with ConfirmName.
+type WrittenName struct {
+	ItemID
+	Name string `json:"name"`
+}
+
 // Content is a file or a folder inside an item.
 type Content struct {
 	Path string `json:"path"`

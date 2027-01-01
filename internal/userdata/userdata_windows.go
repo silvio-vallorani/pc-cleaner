@@ -110,6 +110,58 @@ func Caches(reader *folders.Reader) ([]string, error) {
 	return found, nil
 }
 
+// CatalogItem returns the item that the catalog gives to a folder now, without
+// its measures. It returns false if the catalog does not know the folder.
+func CatalogItem(reader *folders.Reader, path string) (inventory.Item, bool, error) {
+	roots, err := userFolders()
+	if err != nil {
+		return inventory.Item{}, false, err
+	}
+	a := analysis{reader: reader, roots: roots, entries: catalog.Entries()}
+	return a.catalogItem(path, func() (catalog.Software, error) { return installedSoftware(reader, roots) })
+}
+
+func (a *analysis) catalogItem(path string, software func() (catalog.Software, error)) (inventory.Item, bool, error) {
+	for _, entry := range a.entries {
+		for _, pattern := range entry.Paths {
+			for _, found := range a.expand(pattern) {
+				if key(found) != key(path) {
+					continue
+				}
+				var installed catalog.Software
+				if entry.Kind == catalog.Data {
+					var err error
+					if installed, err = software(); err != nil {
+						return inventory.Item{}, false, fmt.Errorf("non si può controllare se il programma è installato: %w", err)
+					}
+				}
+				item := entry.Item(installed)
+				item.Path = path
+				return item, true, nil
+			}
+		}
+	}
+	return inventory.Item{}, false, nil
+}
+
+// Disks returns the folders and the files with the virtual disks of WSL and
+// Docker. No action may touch them.
+func Disks(reader *folders.Reader) ([]string, error) {
+	roots, err := userFolders()
+	if err != nil {
+		return nil, err
+	}
+	disks, err := distributionFolders()
+	if err != nil {
+		return nil, err
+	}
+	a := analysis{reader: reader, roots: roots}
+	for _, pattern := range diskPaths {
+		disks = append(disks, a.expand(pattern)...)
+	}
+	return disks, nil
+}
+
 // userFolders returns the folder for each first part of a catalog path.
 func userFolders() (map[string]string, error) {
 	roots := map[string]string{}

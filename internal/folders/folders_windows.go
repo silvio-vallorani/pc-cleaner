@@ -50,9 +50,10 @@ type Reader struct {
 
 	ignored map[string]bool // Keys made by key.
 
-	linksMu         sync.Mutex // Protects what follows.
+	metMu           sync.Mutex // Protects what follows.
 	links           map[string]inventory.Link
 	unreadableLinks map[string]bool // Links whose target cannot be read.
+	leftOut         map[string]bool
 }
 
 // NewReader returns a Reader that stays out of the ignored areas of this PC.
@@ -66,7 +67,7 @@ func NewReader() (*Reader, error) {
 }
 
 func newReader(areas []string) *Reader {
-	r := &Reader{ignored: map[string]bool{}, links: map[string]inventory.Link{}, unreadableLinks: map[string]bool{}}
+	r := &Reader{ignored: map[string]bool{}, links: map[string]inventory.Link{}, unreadableLinks: map[string]bool{}, leftOut: map[string]bool{}}
 	for _, area := range areas {
 		r.ignored[key(area)] = true
 	}
@@ -180,6 +181,9 @@ func (r *Reader) readDir(path string) ([]fs.DirEntry, error) {
 			continue
 		}
 		if isSystem(info) || r.ignored[strings.ToLower(filepath.Join(path, entry.Name()))] {
+			r.metMu.Lock()
+			r.leftOut[filepath.Join(path, entry.Name())] = true
+			r.metMu.Unlock()
 			continue
 		}
 		kept = append(kept, entry)
@@ -190,16 +194,23 @@ func (r *Reader) readDir(path string) ([]fs.DirEntry, error) {
 // Links returns the links met so far, each one once, and how many others have a
 // target that cannot be read.
 func (r *Reader) Links() (found []inventory.Link, unreadable int) {
-	r.linksMu.Lock()
-	defer r.linksMu.Unlock()
+	r.metMu.Lock()
+	defer r.metMu.Unlock()
 	return slices.Collect(maps.Values(r.links)), len(r.unreadableLinks)
+}
+
+// LeftOut returns the ignored areas met so far: folders, and system files.
+func (r *Reader) LeftOut() []string {
+	r.metMu.Lock()
+	defer r.metMu.Unlock()
+	return slices.Sorted(maps.Keys(r.leftOut))
 }
 
 // addLink reads where a link leads, without following it.
 func (r *Reader) addLink(path string) {
-	r.linksMu.Lock()
+	r.metMu.Lock()
 	_, met := r.links[path]
-	r.linksMu.Unlock()
+	r.metMu.Unlock()
 	if met {
 		return
 	}
@@ -210,8 +221,8 @@ func (r *Reader) addLink(path string) {
 	if err == nil && strings.Contains(target, "~") && filepath.IsAbs(target) && !strings.HasPrefix(target, `\\`) {
 		target = longPath(target) // It can contain short names.
 	}
-	r.linksMu.Lock()
-	defer r.linksMu.Unlock()
+	r.metMu.Lock()
+	defer r.metMu.Unlock()
 	if err != nil {
 		r.unreadableLinks[path] = true
 		return

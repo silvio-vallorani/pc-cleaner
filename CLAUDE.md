@@ -11,4 +11,4 @@ When the user says "push all", do every step, using `but`:
 
 The author and committer of every new commit must be `Silvio Vallorani <silvio.vallorani.dev@gmail.com>`, with no other email. Only exception: Claude Code may appear as coauthor in a `Co-Authored-By` trailer.
 
-For the new commits (not the initial `77e0ba0`, which GitHub committed), check `git log --format='%an <%ae> | %cn <%ce>'` before pushing and again on `main` after merging. If the fast-forward is refused or another identity appears, stop and tell the user.
+For the new commits (not the initial `70add1b`, which GitHub committed), check `git log --format='%an <%ae> | %cn <%ce>'` before pushing and again on `main` after merging. If the fast-forward is refused or another identity appears, stop and tell the user.

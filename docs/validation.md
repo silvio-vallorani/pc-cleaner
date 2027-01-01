@@ -17,7 +17,7 @@ Il PC si riempie di cose servite in passato: cache, SDK, residui di programmi e 
 ### Ambito
 
 - Gli utenti sono l'autore e, più avanti, qualche collega. I colleghi sono esclusi dalla prima versione.
-- L'inventario è il cuore del tool. L'eliminazione viene dopo.
+- L'inventario è il cuore del tool. L'eliminazione viene dopo: le sue regole sono in [azioni.md](azioni.md).
 - L'analisi comprende AppData, WSL in dettaglio, cache e residui di WinGet, installazioni Python con i loro pacchetti, residui di agenti AI.
 - File di sistema, OneDrive e SharePoint sono ignorati.
 - L'interfaccia è grafica, minimale ma piacevole.
@@ -51,7 +51,7 @@ Il tool richiama strumenti già collaudati, se mostrano in anticipo che cosa eli
 | C'è abbastanza spazio da recuperare | Lo stesso inventario | 50 GB | Superato, secondo la stima |
 | L'ultimo avvio dei programmi è affidabile | Confronto con i dati di Windows | Dato presente per i programmi principali | Solo in parte |
 
-Se la prima ipotesi fallisce, il tool resta com'è e non si sviluppa oltre.
+Se la prima ipotesi fallisce, il tool resta com'è e non si sviluppa oltre. Eccezione: l'autore ha deciso di aggiungere le azioni senza attendere i 2 usi spontanei.
 
 ## MVP
 

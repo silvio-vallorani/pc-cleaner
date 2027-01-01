@@ -2,7 +2,7 @@
 
 Mostra che cosa occupa un PC con Windows 11 e aiuta a decidere che cosa eliminare: cache e residui in AppData, dati di agenti AI, installazioni Python, repository git e distribuzioni WSL.
 
-È in sola lettura: non pulisce, non elimina e non disinstalla nulla. La decisione è sempre della persona. Ambito ed esclusioni sono in [docs/mvp.md](docs/mvp.md), i termini in [GLOSSARY.md](GLOSSARY.md).
+La scansione è in sola lettura. Pulire ed eliminare sono azioni separate, con le loro conferme: le regole sono in [docs/azioni.md](docs/azioni.md). La decisione è sempre della persona. L'ambito della scansione è in [docs/mvp.md](docs/mvp.md), i termini in [GLOSSARY.md](GLOSSARY.md).
 
 ## Usarlo
 
@@ -32,7 +32,7 @@ scripts/build.sh            # build/bin/pc-cleaner-dev.exe
 scripts/build.sh --release  # build/bin/pc-cleaner.exe
 ```
 
-La prima versione salva i dati in `%LOCALAPPDATA%\pc-cleaner-dev`, la seconda in `%LOCALAPPDATA%\pc-cleaner`. Per lo sviluppo usa sempre la prima.
+La prima versione salva i dati in `%LOCALAPPDATA%\pc-cleaner-dev`, la seconda in `%LOCALAPPDATA%\pc-cleaner`. Per lo sviluppo usa sempre la prima: può agire solo dentro cartelle di prova, mai sul resto del PC.
 
 Lo script usa la CLI di Wails nella versione scritta in `go.mod`, senza installarla. La prima compilazione scarica le dipendenze.
 

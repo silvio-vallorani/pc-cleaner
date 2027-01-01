@@ -243,7 +243,9 @@ func TestScanChangesNothing(t *testing.T) {
 	initRepository(t, filepath.Join(root, "residue", "repo"))
 	write(t, filepath.Join(root, "residue", "repo", "new"), 1)
 	before := contents(t, root)
-	run(t, s, root)
+	if _, scan := run(t, s, root); !scan.CanAct() {
+		t.Error("a new scan does not allow the actions")
+	}
 	if after := contents(t, root); !reflect.DeepEqual(before, after) {
 		t.Errorf("the scan changed the folders: %d files, before %d", len(after), len(before))
 	}

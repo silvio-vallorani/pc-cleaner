@@ -2,7 +2,7 @@
 
 Data: 1 gennaio 2027. I termini sono definiti in [GLOSSARY.md](../GLOSSARY.md), le ragioni in [validation.md](validation.md).
 
-Un unico `.exe` che mostra che cosa occupa il PC e aiuta a decidere che cosa eliminare. È in sola lettura: non pulisce, non elimina e non disinstalla nulla.
+Un unico `.exe` che mostra che cosa occupa il PC e aiuta a decidere che cosa eliminare. L'MVP è in sola lettura. Pulire ed eliminare sono stati aggiunti dopo: regole, esclusioni e criteri sono in [azioni.md](azioni.md).
 
 ## Ambito
 
@@ -40,10 +40,9 @@ Le aree ignorate restano fuori da ogni analisi.
 
 ## Esclusioni
 
-- Pulire, eliminare e disinstallare. Si valutano solo dopo i 2 usi spontanei in due mesi.
-- Un pulsante "Elimina" disattivato, o codice che elimini file del PC.
+- Pulire, eliminare e disinstallare: non fanno parte dell'MVP. L'autore ha poi deciso di aggiungerle senza attendere i 2 usi spontanei: vedi [azioni.md](azioni.md).
 - Lo sblocco dei repository.
-- Il controllo che nessun altro usi una cartella, per esempio tramite collegamenti. Serve prima di eliminare, quindi arriva con la versione che elimina.
+- Il controllo che nessun altro usi una cartella, per esempio tramite collegamenti. Serve prima di eliminare, quindi arriva con le azioni.
 - I singoli pacchetti Python, WinGet come voce a parte e i programmi installati ordinati per uso.
 - Del disco D, tutto ciò che non è un repository.
 - L'uso da parte dei colleghi.
@@ -53,7 +52,7 @@ Le aree ignorate restano fuori da ogni analisi.
 1. L'`.exe`, copiato da solo in una cartella qualsiasi, si apre con un doppio clic su Windows 11 senza installazione e senza richiesta di amministratore.
 2. La scansione ritrova le voci principali dell'inventario fatto a mano che rientrano nell'ambito, con una differenza di peso entro il 10%.
 3. Su cartelle di prova, una scansione non crea, modifica o elimina alcun file nelle aree analizzate.
-4. L'unico codice che cancella file è quello di "Cancella scansioni salvate". Un test verifica che non tocchi nulla fuori dalla cartella del tool e che conservi le date di utilizzo.
+4. "Cancella scansioni salvate" cancella solo le scansioni. L'altro codice che cancella file è quello delle azioni: vedi [azioni.md](azioni.md). Un test verifica che non tocchi nulla fuori dalla cartella del tool e che conservi le date di utilizzo.
 5. Un repository di prova risulta bloccato, con il motivo giusto, in ognuno di questi casi: modifiche, commit non inviati, stash, file ignorati. Un repository pulito non è bloccato.
 6. Una cartella senza permesso di lettura compare come "non leggibile" e non ferma la scansione.
 7. Una cartella sconosciuta sopra 1 GB compare in "scopo sconosciuto" e non si può selezionare.
@@ -61,4 +60,4 @@ Le aree ignorate restano fuori da ogni analisi.
 9. Solo una scansione avviata con "Scansiona" aggiunge una data di utilizzo.
 10. Nel repository non c'è alcun risultato di scansione.
 
-Le prove sul PC dell'autore sono solo in lettura. Il criterio 4 si verifica su cartelle finte.
+Le prove sul PC dell'autore sono solo in lettura. Ciò che cancella si verifica su cartelle finte.

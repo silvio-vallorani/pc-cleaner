@@ -104,6 +104,7 @@ func (e Entry) Item(s Software) inventory.Item {
 		item.CleanupCommand = e.Command
 	case Temporary:
 		item.Reason = "Sono file temporanei: servono solo ai programmi aperti."
+		item.KeepFolder = true
 	case Data:
 		if s.State(e.Program) == Absent {
 			item.Reason = e.Program.Name + " non risulta più installato."

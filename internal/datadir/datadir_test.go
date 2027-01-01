@@ -18,3 +18,15 @@ func TestPath(t *testing.T) {
 		t.Fatalf("Path() without LOCALAPPDATA = %q, want an error", got)
 	}
 }
+
+func TestIsRelease(t *testing.T) {
+	if IsRelease() {
+		t.Fatal("a test counts as the release version")
+	}
+	t.Cleanup(func(old string) func() { return func() { name = old } }(name))
+	for value, want := range map[string]bool{"pc-cleaner": true, "": false, "PC-Cleaner": false, "pc-cleaner2": false} {
+		if name = value; IsRelease() != want {
+			t.Errorf("name %q: IsRelease() = %v", value, !want)
+		}
+	}
+}

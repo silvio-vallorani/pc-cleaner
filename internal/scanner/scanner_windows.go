@@ -59,7 +59,7 @@ func (s Scanner) Run(ctx context.Context, report func(Progress)) (inventory.Scan
 	if err != nil {
 		return inventory.Scan{}, err
 	}
-	scan := inventory.Scan{Date: time.Now()}
+	scan := inventory.Scan{Format: inventory.CurrentFormat, Date: time.Now()}
 	step := steps(reader, report)
 	failed := func(area string, err error) {
 		if err != nil {

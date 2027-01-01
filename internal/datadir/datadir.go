@@ -11,6 +11,10 @@ import (
 // so tests and development builds never touch the real data.
 var name = "pc-cleaner-dev"
 
+// IsRelease reports whether this is the version for real use. Any name other
+// than the one set by scripts/build.sh --release counts as development.
+func IsRelease() bool { return name == "pc-cleaner" }
+
 // Path returns the data folder. It does not create it.
 func Path() (string, error) {
 	base := os.Getenv("LOCALAPPDATA")

@@ -54,6 +54,9 @@ func TestEntries(t *testing.T) {
 		if item := entry.Item(Software{Incomplete: true}); item.IsProposal() != (entry.Kind != Data) {
 			t.Errorf("%s: proposal = %v with nothing known", entry.Purpose, item.IsProposal())
 		}
+		if item := entry.Item(Software{}); item.KeepFolder != (entry.Kind == Temporary) {
+			t.Errorf("%s: KeepFolder = %v", entry.Purpose, item.KeepFolder)
+		}
 		for _, p := range entry.Paths {
 			root, rest, _ := strings.Cut(p, "/")
 			if !strings.Contains(" ~ local roaming locallow ", " "+root+" ") || rest == "" || path.Clean(p) != p {

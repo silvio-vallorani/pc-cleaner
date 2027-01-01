@@ -52,13 +52,14 @@ func TestSaveAndLoad(t *testing.T) {
 		t.Fatalf("LastScan() without data = %v, %v, %v", scan, warnings, err)
 	}
 	want := inventory.Scan{
-		Date: day,
+		Format: inventory.CurrentFormat,
+		Date:   day,
 		Items: []inventory.Item{{
 			Area: inventory.AreaWSL, Distribution: "Prova", Path: "/home/prova/però", Size: 1 << 40,
 			Purpose: "repository", ModifiedAt: day.Add(-time.Hour), Reason: "già sul remoto", KnownCache: true,
 			BlockReasons: []string{"modifiche", "stash"}, CleanupCommand: "pulisci --tutto",
 			IgnoredFiles: []inventory.IgnoredFile{{Path: "build", Size: 7}},
-			ReadState:    inventory.ReadPartial, SharedSize: true,
+			ReadState:    inventory.ReadPartial, SharedSize: true, KeepFolder: true, ProgramName: "Programma di prova",
 		}},
 		Warnings:     []string{"avviso"},
 		VirtualDisks: []inventory.VirtualDisk{{Distribution: "Prova", Path: `C:\prova\ext4.vhdx`, Size: 9}},
@@ -170,5 +171,25 @@ func TestDeleteScansRefusesLinkedDataFolder(t *testing.T) {
 	}
 	if names, _ := target.scanFiles(); len(names) != 1 {
 		t.Errorf("scans behind the link = %v, want 1", names)
+	}
+}
+
+// The format of the scans saved before the actions existed.
+func TestLastScanOpensOldFormat(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	write(t, filepath.Join(s.Dir, day.Format(scanLayout)), `{"date":"2027-01-02T03:04:05.000000678Z","items":[
+		{"area":"appdata","distribution":"","path":"C:\\prova\\Temp","size":7,"purpose":"File temporanei","modifiedAt":"2027-01-01T00:00:00Z",
+		"reason":"Sono file temporanei","knownCache":false,"blockReasons":null,"cleanupCommand":"","ignoredFiles":null,"readState":"complete","sharedSize":false}],
+		"warnings":null,"virtualDisks":null}`)
+
+	scan, warnings, err := s.LastScan()
+	if err != nil || scan == nil || len(warnings) != 0 || len(scan.Items) != 1 {
+		t.Fatalf("LastScan() = %+v, %q, %v", scan, warnings, err)
+	}
+	if item := scan.Items[0]; item.Path != `C:\prova\Temp` || item.Size != 7 || item.KeepFolder || item.ProgramName != "" {
+		t.Errorf("%+v", item)
+	}
+	if scan.CanAct() {
+		t.Error("the scan does not say which folders to keep, but it allows the actions")
 	}
 }

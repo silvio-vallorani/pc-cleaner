@@ -1,0 +1,71 @@
+package catalog
+
+import (
+	"path"
+	"strings"
+	"testing"
+
+	"pc-cleaner/internal/inventory"
+)
+
+func TestState(t *testing.T) {
+	software := Software{
+		Commands:   []string{"Tool"},
+		Names:      []string{"Example Editor (User)"},
+		Extensions: []string{"acme.helper-1.2.3"},
+	}
+	incomplete := software
+	incomplete.Incomplete = true
+	tests := []struct {
+		name     string
+		software Software
+		program  Program
+		want     State
+	}{
+		{"by command", software, Program{Commands: []string{"tool"}}, Installed},
+		{"by part of the name", software, Program{Names: []string{"example editor"}}, Installed},
+		{"by extension", software, Program{Extensions: []string{"Acme.helper"}}, Installed},
+		{"absent", software, Program{Commands: []string{"too"}, Names: []string{"Other"}, Extensions: []string{"acme.other"}}, Absent},
+		{"no way to recognize it", software, Program{Name: "Tool"}, Unknown},
+		{"absent, but not all was read", incomplete, Program{Commands: []string{"other"}}, Unknown},
+		{"found, although not all was read", incomplete, Program{Commands: []string{"tool"}}, Installed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.software.State(tt.program); got != tt.want {
+				t.Errorf("State() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestEntries(t *testing.T) {
+	seen := map[string]bool{}
+	for _, entry := range Entries() {
+		if entry.Purpose == "" || len(entry.Paths) == 0 {
+			t.Errorf("incomplete entry: %+v", entry)
+		}
+		if entry.Command != "" && entry.Kind != Cache {
+			t.Errorf("%s: only a cache can have a command", entry.Purpose)
+		}
+		if entry.Area == inventory.AreaAgents && entry.Kind != Data {
+			t.Errorf("%s: the data of an agent is not a cache", entry.Purpose)
+		}
+		if item := entry.Item(Software{Incomplete: true}); item.IsProposal() != (entry.Kind != Data) {
+			t.Errorf("%s: proposal = %v with nothing known", entry.Purpose, item.IsProposal())
+		}
+		for _, p := range entry.Paths {
+			root, rest, _ := strings.Cut(p, "/")
+			if !strings.Contains(" ~ local roaming locallow ", " "+root+" ") || rest == "" || path.Clean(p) != p {
+				t.Errorf("invalid path %q", p)
+			}
+			if _, err := path.Match(p, ""); err != nil {
+				t.Errorf("invalid pattern %q", p)
+			}
+			if seen[strings.ToLower(p)] {
+				t.Errorf("%q appears twice", p)
+			}
+			seen[strings.ToLower(p)] = true
+		}
+	}
+}

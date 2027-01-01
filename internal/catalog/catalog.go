@@ -1,0 +1,113 @@
+// Package catalog lists the known folders, on Windows and in WSL, and holds the
+// rule that decides which of them are proposals.
+package catalog
+
+import (
+	"slices"
+	"strings"
+
+	"pc-cleaner/internal/inventory"
+)
+
+// Entry describes a known folder, or several with the same purpose.
+type Entry struct {
+	Area inventory.Area
+	// Paths use "/" and start with a root: "~" is the home folder, "local",
+	// "roaming" and "locallow" are the folders in AppData. A part can be a
+	// pattern for path.Match.
+	Paths   []string
+	Purpose string
+	Kind    Kind
+	// Command is the official cleanup command, only for caches. Add one only
+	// after checking it in the documentation of the program.
+	Command string
+	// Program is what the data belongs to. Only Data uses it.
+	Program Program
+}
+
+// Kind tells when a known folder is a proposal.
+type Kind int
+
+const (
+	// Data is a proposal only if its program is no longer installed.
+	Data Kind = iota
+	// Cache is always a proposal, because it is recreated.
+	Cache
+	// Temporary is always a proposal. It is not a cache: people and agents can
+	// work in there, so a repository inside it must still block it.
+	Temporary
+)
+
+// Program tells how to recognize an installed program. Without commands, names
+// and extensions its state is unknown, and its data is never a proposal.
+type Program struct {
+	Name       string
+	Commands   []string // Names of executables, without extension.
+	Names      []string // Parts of the name registered in the system.
+	Extensions []string // VS Code extensions, as "publisher.name" or "publisher.".
+}
+
+// Software is what was found installed, with any letter case.
+type Software struct {
+	Commands   []string
+	Names      []string
+	Extensions []string // Names of the extension folders, with their version.
+	// Incomplete means that a source could not be read: not finding a program
+	// then proves nothing.
+	Incomplete bool
+}
+
+// State is the result of looking for a program.
+type State int
+
+const (
+	Unknown State = iota
+	Installed
+	Absent
+)
+
+// State looks for a program. When in doubt it does not answer Absent, because
+// that would turn the data of a program in use into a proposal.
+func (s Software) State(p Program) State {
+	for _, command := range p.Commands {
+		if slices.ContainsFunc(s.Commands, func(c string) bool { return strings.EqualFold(c, command) }) {
+			return Installed
+		}
+	}
+	for _, name := range p.Names {
+		if slices.ContainsFunc(s.Names, func(n string) bool {
+			return strings.Contains(strings.ToLower(n), strings.ToLower(name))
+		}) {
+			return Installed
+		}
+	}
+	for _, extension := range p.Extensions {
+		if slices.ContainsFunc(s.Extensions, func(e string) bool {
+			return strings.HasPrefix(strings.ToLower(e), strings.ToLower(extension))
+		}) {
+			return Installed
+		}
+	}
+	if s.Incomplete || len(p.Commands)+len(p.Names)+len(p.Extensions) == 0 {
+		return Unknown
+	}
+	return Absent
+}
+
+// Item returns the item for the entry, without path and measures.
+func (e Entry) Item(s Software) inventory.Item {
+	item := inventory.Item{Area: e.Area, Purpose: e.Purpose}
+	switch e.Kind {
+	case Cache:
+		item.Reason = "È una cache: si ricrea da sola quando serve."
+		item.KnownCache = true
+		item.CleanupCommand = e.Command
+	case Temporary:
+		item.Reason = "Sono file temporanei: servono solo ai programmi aperti."
+	case Data:
+		if s.State(e.Program) == Absent {
+			item.Reason = e.Program.Name + " non risulta più installato."
+		}
+	}
+	return item
+}

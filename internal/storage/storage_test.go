@@ -193,3 +193,21 @@ func TestLastScanOpensOldFormat(t *testing.T) {
 		t.Error("the scan does not say which folders to keep, but it allows the actions")
 	}
 }
+
+func TestSaveScanReplacesTheSameDate(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	save(t, s, day)
+	save(t, s, day.Add(time.Hour))
+	// An interrupted save must not prevent the next one.
+	write(t, filepath.Join(s.Dir, day.Format(scanLayout)+tempSuffix), "{")
+	if err := s.SaveScan(inventory.Scan{Date: day, Warnings: []string{"new"}}); err != nil {
+		t.Fatal(err)
+	}
+	if names, err := s.scanFiles(); err != nil || len(names) != 2 {
+		t.Errorf("files = %q, %v, want one for each date", names, err)
+	}
+	data, err := os.ReadFile(filepath.Join(s.Dir, day.Format(scanLayout)))
+	if err != nil || !strings.Contains(string(data), `"new"`) {
+		t.Errorf("saved %s, %v", data, err)
+	}
+}

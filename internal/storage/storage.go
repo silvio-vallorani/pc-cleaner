@@ -30,7 +30,9 @@ var scanName = regexp.MustCompile(`^scan-\d{8}T\d{6}\.\d{9}Z\.json(\.tmp)?$`)
 // Store reads and writes the data folder Dir, which may not exist yet.
 type Store struct{ Dir string }
 
-// SaveScan writes the scan to its own dated file. It does not add a usage date.
+// SaveScan writes the scan to its own dated file. A scan with the same date
+// replaces the saved one: an interruption leaves the old one or the new one,
+// complete. It does not add a usage date.
 func (s Store) SaveScan(scan inventory.Scan) (err error) {
 	data, err := json.Marshal(scan)
 	if err != nil {
@@ -41,6 +43,10 @@ func (s Store) SaveScan(scan inventory.Scan) (err error) {
 	}
 	path := filepath.Join(s.Dir, scan.Date.UTC().Format(scanLayout))
 	temp := path + tempSuffix
+	// An interrupted save may have left it. Without this no other could work.
+	if err := os.Remove(temp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	file, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err

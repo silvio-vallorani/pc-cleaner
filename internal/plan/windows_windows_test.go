@@ -61,14 +61,14 @@ func newPC(t *testing.T) *pc {
 	}}
 	w := Windows{
 		Engine: computer.engine,
-		catalogItem: func(_ *folders.Reader, path string) (inventory.Item, bool, error) {
+		CatalogItem: func(_ *folders.Reader, path string) (inventory.Item, bool, error) {
 			name, _ := filepath.Rel(root, path)
 			item, ok := computer.catalog[name]
 			return item, ok, nil
 		},
-		caches:    func(*folders.Reader) ([]string, error) { return []string{filepath.Join(root, "cache")}, nil },
-		disks:     func(*folders.Reader) ([]string, error) { return computer.disks, nil },
-		sensitive: func(path string) (bool, error) { return filepath.Base(path) == "sensitive", nil },
+		Caches:    func(*folders.Reader) ([]string, error) { return []string{filepath.Join(root, "cache")}, nil },
+		Disks:     func(*folders.Reader) ([]string, error) { return computer.disks, nil },
+		Sensitive: func(path string) (bool, error) { return filepath.Base(path) == "sensitive", nil },
 	}
 	scan := inventory.Scan{Format: inventory.CurrentFormat, Date: time.Now()}
 	for name, item := range computer.catalog {

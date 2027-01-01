@@ -26,10 +26,10 @@ const shownContents = 10
 type Windows struct {
 	Engine
 	// Replaced in tests.
-	catalogItem func(*folders.Reader, string) (inventory.Item, bool, error)
-	caches      func(*folders.Reader) ([]string, error)
-	disks       func(*folders.Reader) ([]string, error)
-	sensitive   func(string) (bool, error)
+	CatalogItem func(*folders.Reader, string) (inventory.Item, bool, error)
+	Caches      func(*folders.Reader) ([]string, error)
+	Disks       func(*folders.Reader) ([]string, error)
+	Sensitive   func(string) (bool, error)
 }
 
 // NewWindows returns the System that acts with engine.
@@ -63,7 +63,7 @@ func (w Windows) Recheck(ctx context.Context, item inventory.Item, skip []string
 		return Checked{}, err
 	}
 	var checked Checked
-	if checked.Sensitive, err = w.sensitive(item.Path); err != nil {
+	if checked.Sensitive, err = w.Sensitive(item.Path); err != nil {
 		return Checked{}, err
 	}
 
@@ -72,7 +72,7 @@ func (w Windows) Recheck(ctx context.Context, item inventory.Item, skip []string
 	var fresh inventory.Item
 	if !isRepository {
 		var known bool
-		if fresh, known, err = w.catalogItem(reader, item.Path); err != nil {
+		if fresh, known, err = w.CatalogItem(reader, item.Path); err != nil {
 			return Checked{}, err
 		} else if !known {
 			return Checked{}, errors.New("non è più una cartella nota")
@@ -92,7 +92,7 @@ func (w Windows) Recheck(ctx context.Context, item inventory.Item, skip []string
 	}
 	fresh.Path = item.Path
 
-	disks, err := w.disks(reader)
+	disks, err := w.Disks(reader)
 	if err != nil {
 		return Checked{}, fmt.Errorf("i dischi virtuali di WSL non sono noti: %w", err)
 	}
@@ -132,7 +132,7 @@ func (w Windows) Recheck(ctx context.Context, item inventory.Item, skip []string
 // repositories inspects the repositories inside an item. It fails if one is not
 // clean or cannot be verified, and returns the one that is the item itself, if any.
 func (w Windows) repositories(ctx context.Context, reader *folders.Reader, item inventory.Item) (*inventory.Item, error) {
-	caches, err := w.caches(reader)
+	caches, err := w.Caches(reader)
 	if err != nil {
 		return nil, err
 	}

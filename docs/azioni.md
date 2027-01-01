@@ -56,6 +56,7 @@ Se la cache ha un comando ufficiale, il tool esegue quello. Svuota lui stesso la
 - il comando chiede qualcosa, scarica altro, tocca dati diversi dalla cache o non è affidabile con tutte le versioni. I casi sono elencati in `internal/catalog/entries.go`.
 
 Se il comando parte e non riesce, il tool lo dice e non svuota la cartella. `pnpm store prune` toglie solo ciò che nessun progetto usa, e anche altre copie di pnpm che si riscaricano da sole.
+
 ## Dentro WSL
 
 - Valgono le stesse regole. Il tool agisce come l'utente predefinito, senza `sudo`, e solo su cartelle dentro la sua home.
@@ -63,6 +64,16 @@ Se il comando parte e non riesce, il tool lo dice e non svuota la cartella. `pnp
 - Gli altri file system montati dentro la cartella restano fuori. Una Voce che ne contiene uno non si elimina.
 - Il controllo che un programma sia assente legge tutta la distribuzione e vale per un minuto.
 - I comandi delle cache si cercano solo nelle cartelle dei programmi di Linux. Se un programma non c'è, per esempio con nvm, il tool svuota la cartella.
+
+## Dopo un'azione
+
+- La scansione salvata si aggiorna senza rifarla: spariscono le Voci eliminate e quelle al loro interno, e diminuisce il peso di quelle pulite, di quelle riuscite in parte e di quelle che le contenevano. La data resta quella della scansione, e un'azione non conta come utilizzo.
+- Il peso cala di quanto si è liberato davvero. Di una cache dentro un'altra si sa solo che non pesa più di ciò che resta.
+- Un blocco resta fino alla scansione successiva, anche se la sua causa è sparita.
+- Se il salvataggio non riesce, l'esito si vede con un avviso.
+- Scansione, azioni e "Cancella scansioni salvate" si escludono a vicenda.
+- Chiudere la finestra durante un'azione equivale ad annullare: il tool finisce la Voce in corso, mostra l'esito e poi si può chiudere.
+- **Limite:** se il PC si spegne o il processo viene terminato durante un'eliminazione, ciò che resta è accanto alla cartella originale, con un nome che inizia con `pc-cleaner-delete-`.
 
 ## Versione di sviluppo
 

@@ -16,8 +16,8 @@ import (
 	"pc-cleaner/internal/storage"
 )
 
-// newApp returns an App that scans and saves only in fake folders.
-func newApp(t *testing.T) (*App, string) {
+// fakeApp returns an App that scans and saves only in fake folders.
+func fakeApp(t *testing.T) (*App, string) {
 	t.Helper()
 	root := t.TempDir()
 	cache := filepath.Join(root, "cache")
@@ -42,7 +42,7 @@ func newApp(t *testing.T) (*App, string) {
 		},
 	}
 	data := filepath.Join(root, "data")
-	return &App{store: storage.Store{Dir: data}, scan: s.Run, emit: func(scanner.Progress) {}}, data
+	return newApp(storage.Store{Dir: data}, s.Run, nil), data
 }
 
 func files(t *testing.T, dir string) []string {
@@ -59,7 +59,7 @@ func files(t *testing.T, dir string) []string {
 }
 
 func TestScanSaveReopenDelete(t *testing.T) {
-	app, data := newApp(t)
+	app, data := fakeApp(t)
 	if scan, err := app.LastScan(); scan != nil || err != nil || files(t, data) != nil {
 		t.Fatalf("first start: %v, %v, files %v", scan, err, files(t, data))
 	}
@@ -88,7 +88,7 @@ func TestScanSaveReopenDelete(t *testing.T) {
 }
 
 func TestCancelledScanLeavesNoTrace(t *testing.T) {
-	app, data := newApp(t)
+	app, data := fakeApp(t)
 	started := make(chan bool)
 	app.scan = func(ctx context.Context, _ func(scanner.Progress)) (inventory.Scan, error) {
 		close(started)
@@ -118,7 +118,7 @@ func TestCancelledScanLeavesNoTrace(t *testing.T) {
 }
 
 func TestFailures(t *testing.T) {
-	app, data := newApp(t)
+	app, data := fakeApp(t)
 	if err := os.WriteFile(data, nil, 0o644); err != nil { // Not a folder: saving fails.
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestFailures(t *testing.T) {
 		t.Errorf("scan that cannot be saved: %+v, %v", scan, err)
 	}
 
-	app, data = newApp(t)
+	app, data = fakeApp(t)
 	app.scan = func(context.Context, func(scanner.Progress)) (inventory.Scan, error) {
 		return inventory.Scan{}, errors.New("guasto")
 	}

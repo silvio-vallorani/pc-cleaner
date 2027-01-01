@@ -36,7 +36,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	app := &App{store: storage.Store{Dir: dataDir}, scan: scanner.New().Run, open: openAddress}
+	app := newApp(storage.Store{Dir: dataDir}, scanner.New().Run, systems())
 	return wails.Run(&options.App{
 		Title:       "PC Cleaner",
 		Width:       1100,
@@ -44,8 +44,9 @@ func run() error {
 		AssetServer: &assetserver.Options{Assets: assets},
 		Bind:        []any{app},
 		OnStartup: func(ctx context.Context) {
-			app.emit = func(p scanner.Progress) { runtime.EventsEmit(ctx, "scan:progress", p) }
+			app.emit = func(event string, p scanner.Progress) { runtime.EventsEmit(ctx, event, p) }
 		},
+		OnBeforeClose: func(context.Context) bool { return app.keepOpen() },
 		Windows: &wailswindows.Options{
 			// Otherwise WebView2 creates its own folder in %APPDATA%.
 			WebviewUserDataPath: filepath.Join(dataDir, "WebView2"),

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: ./bootstrap.sh
-# Asks for the project details, then follows "Creare il progetto" in README.md.
+# Asks for the project details, then follows "Creare il progetto" in GUIDE.md.
 set -euo pipefail
 
 die() { printf 'Errore: %s\n' "$*" >&2; exit 1; }
@@ -18,7 +18,7 @@ ask() {
 }
 
 for tool in git gh but; do
-  command -v "$tool" >/dev/null || die "manca $tool. Segui \"Preparazione, una volta sola\" nel README."
+  command -v "$tool" >/dev/null || die "manca $tool. Segui \"Preparazione, una volta sola\" in GUIDE.md."
 done
 gh auth status --hostname github.com >/dev/null 2>&1 || die "accedi a GitHub con: gh auth login"
 

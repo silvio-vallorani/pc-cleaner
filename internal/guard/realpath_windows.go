@@ -1,7 +1,7 @@
 package guard
 
 import (
-	"fmt"
+	"errors"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -33,14 +33,23 @@ func RealPath(path string) (string, error) {
 		return failed(err)
 	}
 	defer windows.CloseHandle(handle)
-
-	buf := make([]uint16, windows.MAX_LONG_PATH)
-	n, err := windows.GetFinalPathNameByHandle(handle, &buf[0], uint32(len(buf)), 0)
+	final, err := PathOfHandle(handle)
 	if err != nil {
 		return failed(err)
 	}
+	return final, nil
+}
+
+// PathOfHandle is RealPath for a file or folder that is already open, which
+// nobody can replace with another one.
+func PathOfHandle(handle windows.Handle) (string, error) {
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetFinalPathNameByHandle(handle, &buf[0], uint32(len(buf)), 0)
+	if err != nil {
+		return "", err
+	}
 	if int(n) >= len(buf) {
-		return failed(fmt.Errorf("percorso troppo lungo"))
+		return "", errors.New("percorso troppo lungo")
 	}
 	final := windows.UTF16ToString(buf[:n])
 	// A network path stays as it is: it is never on a local drive.

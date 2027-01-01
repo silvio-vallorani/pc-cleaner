@@ -11,9 +11,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// ignoredAreas returns the Windows folder and the OneDrive and SharePoint
+// IgnoredAreas returns the Windows folder and the OneDrive and SharePoint
 // folders. Protected system files are recognized by isSystem instead.
-func ignoredAreas() ([]string, error) {
+func IgnoredAreas() ([]string, error) {
 	system, err := windows.GetSystemWindowsDirectory()
 	if err != nil {
 		return nil, fmt.Errorf("cartella di Windows non trovata: %w", err)

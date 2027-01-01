@@ -1,5 +1,5 @@
 // Package storage keeps the saved scans and the usage dates in the data folder.
-// It is the only package allowed to delete files: only_deleter_test.go checks it.
+// Only this package and deleter may delete files: only_deleter_test.go checks it.
 package storage
 
 import (

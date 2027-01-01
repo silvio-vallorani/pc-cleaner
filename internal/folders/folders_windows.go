@@ -59,7 +59,7 @@ type Reader struct {
 // NewReader returns a Reader that stays out of the ignored areas of this PC.
 // It fails if they cannot be determined: reading without them would not be safe.
 func NewReader() (*Reader, error) {
-	areas, err := ignoredAreas()
+	areas, err := IgnoredAreas()
 	if err != nil {
 		return nil, err
 	}

@@ -8,8 +8,60 @@
   <script src="main.js" defer></script>
 </head>
 <body>
-  <main id="app">
-    <h1>PC Cleaner</h1>
+  <header>
+    <div>
+      <h1>PC Cleaner</h1>
+      <p id="status" role="status"></p>
+    </div>
+    <div class="actions">
+      <button id="delete-scans" type="button">Cancella scansioni salvate</button>
+      <button id="scan" type="button" class="primary">Scansiona</button>
+      <button id="cancel" type="button" hidden>Annulla</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="error" class="notice error" role="alert" hidden></div>
+
+    <section id="progress" class="notice" aria-label="Avanzamento della scansione" hidden>
+      <p id="progress-text" role="status"></p>
+      <progress id="progress-bar" aria-labelledby="progress-text"></progress>
+    </section>
+
+    <section id="empty" class="empty" hidden>
+      <h2>Nessuna scansione salvata</h2>
+      <p>Premi "Scansiona" per vedere che cosa occupa il PC. La scansione è in sola lettura.</p>
+    </section>
+
+    <section id="inventory" aria-label="Inventario" hidden>
+      <div id="warnings" class="notice" hidden>
+        <h2>Avvisi della scansione</h2>
+        <ul></ul>
+      </div>
+      <label class="sort">Ordina per spazio
+        <select id="sort">
+          <option value="desc">dal più grande</option>
+          <option value="asc">dal più piccolo</option>
+        </select>
+      </label>
+      <div id="groups"></div>
+    </section>
   </main>
+
+  <footer id="total" hidden>
+    <p id="total-text" role="status"></p>
+    <p class="muted">PC Cleaner non elimina nulla: il totale ti aiuta a decidere.</p>
+  </footer>
+
+  <dialog id="confirm-delete" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <form method="dialog">
+      <h2 id="confirm-title">Cancellare le scansioni salvate?</h2>
+      <p id="confirm-text">Le scansioni create da PC Cleaner si cancellano per sempre. Restano le date di utilizzo. Nessun altro file del PC viene toccato.</p>
+      <div class="actions">
+        <button value="no" autofocus>Annulla</button>
+        <button value="yes" class="primary">Cancella scansioni</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>
